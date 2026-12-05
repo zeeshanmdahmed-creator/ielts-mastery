@@ -263,6 +263,34 @@ const MODULE_BLURBS = {
   "5":"Mock schedule, error-log method, Mock Test Mode, Mistake Notebook and the Exam-Day Guide.",
 };
 
+/* ---------- module structure panels (PTE-style overview tables) ---------- */
+function structureHTML(m){
+  const st = m.structure;
+  if (!st) return "";
+  const tables = (st.tables || []).map(t => `
+    <h3>${t.title}</h3>
+    <table><thead><tr>${t.headers.map(h => `<th>${h}</th>`).join("")}</tr></thead>
+    <tbody>${t.rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table>
+    ${t.note ? `<p class="small struct-note">${t.note}</p>` : ""}`).join("");
+  const lists = (st.lists || []).map(l => `
+    <h3>${l.title}</h3>
+    <ul>${l.items.map(i => `<li>${i}</li>`).join("")}</ul>`).join("");
+  return `
+  <div class="card structure-card">
+    <div class="struct-head">
+      <h2>🗂️ Module Structure — exam format, question types &amp; marks</h2>
+      <button class="btn ghost small-btn struct-toggle" data-struct-toggle="${safe(m.id)}">Hide</button>
+    </div>
+    <div class="struct-body" id="struct-${safe(m.id)}">
+      <div class="lesson-body">
+        ${st.intro ? `<p>${st.intro}</p>` : ""}
+        ${tables}${lists}
+        ${st.marks ? `<blockquote><strong>Marks:</strong> ${st.marks}</blockquote>` : ""}
+      </div>
+    </div>
+  </div>`;
+}
+
 function themePickerHTML(mid){
   return `<div class="theme-picker"><span class="lbl">Theme</span>` + THEMES.map((t,i) =>
     `<button class="swatch ${(S.themes[mid] ?? DEFAULT_THEMES[mid])===i?"sel":""}" title="${t.name}" data-theme="${mid}:${i}"
@@ -282,6 +310,7 @@ function renderModule(m){
       <div><h1>Module ${m.id} — ${m.name}</h1><p>${MODULE_BLURBS[m.id]||""}</p></div>
       ${themePickerHTML(m.id)}
     </div>
+    ${structureHTML(m)}
     <div class="subnav">
       <button class="sub-btn active" data-sub="lessons">📖 Lessons (${m.lessons.length})</button>
       <button class="sub-btn" data-sub="cards">🃏 Flashcards (${m.flashcards.length})</button>
@@ -306,6 +335,14 @@ function renderModule(m){
     S.themes[mid] = parseInt(idx, 10); save();
     renderModule(m); renderDashboard();
   });
+  // structure panel toggle
+  const stBtn = $("[data-struct-toggle]", page);
+  if (stBtn) stBtn.onclick = () => {
+    const body = $("#struct-"+safe(m.id), page);
+    const hidden = body.style.display === "none";
+    body.style.display = hidden ? "" : "none";
+    stBtn.textContent = hidden ? "Hide" : "Show";
+  };
   // subnav
   $$(".sub-btn", page).forEach(b => b.onclick = () => {
     $$(".sub-btn", page).forEach(x => x.classList.toggle("active", x===b));
