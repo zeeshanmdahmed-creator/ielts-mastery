@@ -297,30 +297,132 @@ function themePickerHTML(mid){
       style="background:linear-gradient(135deg,${t.a},${t.b})"></button>`).join("") + `</div>`;
 }
 
+/* ---------- PTE-style module layout (2026-12-05) ---------- */
+const stripTags = html => { const d = document.createElement("div"); d.innerHTML = html; return d.textContent.replace(/\s+/g," ").trim(); };
+function objectiveOf(l){
+  const match = l.html.match(/<strong>Objective:<\/strong>([\s\S]*?)<\/p>/);
+  return match ? stripTags(match[1]) : "";
+}
+function lessonParts(l){
+  const parts = ["Teach"];
+  if (/Practice task/i.test(l.html)) parts.push("Practice task");
+  if (/Homework/i.test(l.html)) parts.push("Homework");
+  return parts.join(" · ");
+}
+const PRIO_BADGE = {top:["Top","badge-critical"], high:["High","badge-high"], med:["Medium","badge-medhigh"], low:["Low","badge-low"]};
+
+function pteBandHTML(m){
+  const p = moduleProgress(m);
+  const tools = m.tasks.length + (m.id==="4"||m.id==="5" ? 1 : 0);
+  return `
+  <div class="pte-band">
+    <div class="pte-band-main">
+      <div class="pte-kicker">${m.pte.kicker}</div>
+      <h1>${m.pte.title}</h1>
+      <p class="pte-summary">${m.pte.summary}</p>
+      <div class="pte-focus"><strong>Focus:</strong> ${m.pte.focus}</div>
+    </div>
+    <div class="pte-band-side">
+      <div class="pte-progress-box">
+        ${ringSVG(p.pct, themeOf(m.id).a)}
+        <div><div class="pte-progress-title">${m.name} Progress</div>
+        <div class="pte-progress-sub">${p.done} / ${p.total} lessons · ${m.flashcards.length} cards · ${m.quiz.length} quiz · ${tools} tools</div></div>
+      </div>
+      ${themePickerHTML(m.id)}
+    </div>
+    <div class="subnav pte-subnav">
+      <button class="sub-btn active" data-sub="lessons">📖 Lessons (${String(m.lessons.length).padStart(2,"0")})</button>
+      <button class="sub-btn" data-sub="tasks">✍️ Practice Tasks (${m.tasks.length})</button>
+      <button class="sub-btn" data-sub="cards">🃏 Flashcards (${m.flashcards.length})</button>
+      <button class="sub-btn" data-sub="quiz">❓ Module Quiz (${m.quiz.length})</button>
+      ${m.id==="4" ? '<button class="sub-btn" data-sub="timer">⏱️ Speaking Timer</button>' : ""}
+      ${m.id==="5" ? '<button class="sub-btn" data-sub="tools">🛠️ Score Tracker & Notebook</button>' : ""}
+    </div>
+  </div>`;
+}
+
+function marksMapHTML(m){
+  const cards = m.pte.marks.map(c => `
+    <div class="mm-card">
+      <div class="mm-top"><span class="mm-name">${c.name}</span><span class="mm-badge">${c.badge}</span></div>
+      <div class="mm-tag">${c.tag}</div>
+      <div class="mm-bar"><i style="width:${c.pct}%"></i></div>
+      <p class="mm-strategy">${c.strategy}</p>
+    </div>`).join("");
+  return `
+  <div class="card pte-card">
+    <div class="pte-card-kicker">Module Strategy · Marks Map</div>
+    <h2>${m.pte.marksTitle}</h2>
+    <p class="pte-card-intro">${m.pte.marksIntro}</p>
+    <div class="mm-grid">${cards}</div>
+    <h3>${m.pte.timecaps.title}</h3>
+    <div class="lesson-body"><table>
+      <thead><tr>${m.pte.timecaps.headers.map(h=>`<th>${h}</th>`).join("")}</tr></thead>
+      <tbody>${m.pte.timecaps.rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join("")}</tr>`).join("")}</tbody>
+    </table></div>
+  </div>`;
+}
+
+function goldenRulesHTML(m){
+  return `
+  <div class="card pte-card">
+    <h2>⭐ ${m.name} Golden Rules</h2>
+    <div class="rules-grid">${m.pte.rules.map((r,i)=>`
+      <div class="rule-card"><div class="rule-num">Rule 0${i+1}</div><div class="rule-title">${r.title}</div><p>${r.text}</p></div>`).join("")}
+    </div>
+  </div>`;
+}
+
+function glanceHTML(m){
+  const rows = m.pte.glance.rows.map(r => {
+    const [label, cls] = PRIO_BADGE[r.prio] || PRIO_BADGE.med;
+    return `<tr class="glance-row" data-glance-lesson="${r.lesson}" title="Open Lesson ${r.lesson}">
+      <td class="glance-task">${r.task} <span class="glance-arrow">↗</span></td><td>${r.qs}</td>
+      <td><span class="badge ${cls}">${label}</span></td><td>${r.note}</td></tr>`;
+  }).join("");
+  return `
+  <div class="card pte-card">
+    <div class="pte-card-kicker">Quick Reference</div>
+    <h2>All Tasks at a Glance</h2>
+    <p class="pte-card-intro">Select any row to open its lesson.</p>
+    <div class="lesson-body"><table>
+      <thead><tr>${m.pte.glance.headers.map(h=>`<th>${h}</th>`).join("")}</tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>
+  </div>`;
+}
+
+function lessonCardsHTML(m){
+  return m.lessons.map(l => `
+    <div class="pte-lesson-card" data-lesson="${l.id}" data-done="${S.done[l.id] ? "1" : "0"}">
+      <div class="plc-top"><span class="plc-title">${l.title}</span>
+        ${S.done[l.id] ? '<span class="done-badge">✓ Done</span>' : '<span class="badge badge-low">To do</span>'}</div>
+      <div class="plc-meta">Lesson ${l.id} · ${m.name}</div>
+      <p class="plc-obj">${objectiveOf(l)}</p>
+      <div class="plc-foot"><span class="plc-parts">${lessonParts(l)}</span><span class="plc-start">Start Lesson →</span></div>
+    </div>`).join("");
+}
+
 function renderModule(m){
   const page = $("#page-m"+safe(m.id));
   applyTheme(page, m.id);
-  const lessons = m.lessons.map(l => `
-    <div class="lesson-card" data-lesson="${l.id}">
-      <div><div class="ln">Lesson ${l.id}</div><div class="lt">${l.title}</div></div>
-      ${S.done[l.id] ? '<span class="done-badge">✓ Done</span>' : '<span class="ln">Open →</span>'}
-    </div>`).join("");
   page.innerHTML = `
-    <div class="module-head">
-      <div><h1>Module ${m.id} — ${m.name}</h1><p>${MODULE_BLURBS[m.id]||""}</p></div>
-      ${themePickerHTML(m.id)}
-    </div>
-    ${structureHTML(m)}
-    <div class="subnav">
-      <button class="sub-btn active" data-sub="lessons">📖 Lessons (${m.lessons.length})</button>
-      <button class="sub-btn" data-sub="cards">🃏 Flashcards (${m.flashcards.length})</button>
-      <button class="sub-btn" data-sub="quiz">❓ Quiz (${m.quiz.length})</button>
-      <button class="sub-btn" data-sub="tasks">✍️ Practice tasks (${m.tasks.length})</button>
-      ${m.id==="4" ? '<button class="sub-btn" data-sub="timer">⏱️ Speaking timer</button>' : ""}
-      ${m.id==="5" ? '<button class="sub-btn" data-sub="tools">🛠️ Score tracker & notebook</button>' : ""}
-    </div>
+    ${pteBandHTML(m)}
     <div class="subpage show" data-page="lessons">
-      <div class="lesson-list">${lessons}</div>
+      <div class="pte-sections">
+        ${marksMapHTML(m)}
+        ${goldenRulesHTML(m)}
+        ${glanceHTML(m)}
+        ${structureHTML(m)}
+        <h2 class="section-title">${m.name} Lessons (${m.lessons.length})</h2>
+        <p class="section-sub">Select any lesson card to open its full method, practice task and homework.</p>
+        <div class="lesson-filters">
+          <button class="filter-pill active" data-filter="all">All (${m.lessons.length})</button>
+          <button class="filter-pill" data-filter="todo">To do</button>
+          <button class="filter-pill" data-filter="done">Done</button>
+        </div>
+        <div class="lesson-grid">${lessonCardsHTML(m)}</div>
+      </div>
       <div class="lesson-view" id="lv-${safe(m.id)}"></div>
     </div>
     <div class="subpage" data-page="cards">${flashcardsHTML(m)}</div>
@@ -349,7 +451,17 @@ function renderModule(m){
     $$(".subpage", page).forEach(p => p.classList.toggle("show", p.dataset.page===b.dataset.sub));
   });
   // lessons
-  $$(".lesson-card", page).forEach(c => c.onclick = () => openLesson(m, c.dataset.lesson));
+  $$(".pte-lesson-card", page).forEach(c => c.onclick = () => openLesson(m, c.dataset.lesson));
+  // glance table rows → open lesson
+  $$(".glance-row", page).forEach(r => r.onclick = () => openLesson(m, r.dataset.glanceLesson));
+  // lesson filters
+  $$(".filter-pill", page).forEach(b => b.onclick = () => {
+    $$(".filter-pill", page).forEach(x => x.classList.toggle("active", x===b));
+    const f = b.dataset.filter;
+    $$(".pte-lesson-card", page).forEach(c => {
+      c.style.display = (f==="all" || (f==="done" && c.dataset.done==="1") || (f==="todo" && c.dataset.done==="0")) ? "" : "none";
+    });
+  });
   wireFlashcards(m); wireQuiz(m);
   if (m.id==="4") wireTimer();
   if (m.id==="5") wireTools();
@@ -366,8 +478,8 @@ function openLesson(m, lid){
       <span class="small">Completing lessons fills your dashboard progress ring.</span>
     </div></div>`;
   view.classList.add("show");
-  $(".lesson-list", $("#page-m"+safe(m.id))).style.display = "none";
-  $("#back-"+safe(m.id)).onclick = () => { view.classList.remove("show"); $(".lesson-list", $("#page-m"+safe(m.id))).style.display = ""; };
+  $(".pte-sections", $("#page-m"+safe(m.id))).style.display = "none";
+  $("#back-"+safe(m.id)).onclick = () => { view.classList.remove("show"); $(".pte-sections", $("#page-m"+safe(m.id))).style.display = ""; };
   $("#done-"+safe(m.id)).onclick = () => {
     S.done[l.id] = !S.done[l.id]; save();
     renderModule(m); renderDashboard();
