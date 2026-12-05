@@ -1,0 +1,458 @@
+"use strict";
+const D = window.IELTS_DATA;
+const $ = (s, el=document) => el.querySelector(s);
+const $$ = (s, el=document) => [...el.querySelectorAll(s)];
+const safe = id => String(id).replace(/\./g,"_");
+
+/* ---------- themes ---------- */
+const THEMES = [
+  {name:"Oxford Indigo",  a:"#4f46e5", b:"#818cf8"},
+  {name:"Forest Emerald", a:"#059669", b:"#34d399"},
+  {name:"Harbour Teal",   a:"#0d9488", b:"#2dd4bf"},
+  {name:"Ochre Amber",    a:"#d97706", b:"#fbbf24"},
+  {name:"Royal Maroon",   a:"#9f1239", b:"#fb7185"},
+  {name:"Violet Royal",   a:"#7c3aed", b:"#c084fc"},
+  {name:"Ocean Blue",     a:"#0284c7", b:"#38bdf8"},
+  {name:"Rose Pink",      a:"#db2777", b:"#f472b6"},
+  {name:"Slate Mono",     a:"#475569", b:"#94a3b8"},
+  {name:"Sunset Coral",   a:"#ea580c", b:"#fb923c"},
+];
+const DEFAULT_THEMES = {"0":0,"0.5":5,"1":2,"2":6,"3":4,"4":7,"5":3};
+
+/* ---------- state ---------- */
+const LS = "ielts_mastery_v1";
+let S = JSON.parse(localStorage.getItem(LS) || "{}");
+S.target = S.target || "7.0";
+S.done = S.done || {};            // lessonId -> true
+S.themes = S.themes || {};        // moduleId -> theme index
+S.quiz = S.quiz || {};            // moduleId -> {score,total}
+S.courseChecks = S.courseChecks || {};
+S.examChecks = S.examChecks || {};
+S.habits = S.habits || {};        // "week-day-habit" -> true
+S.stages = S.stages || {};        // skill -> stage 1-4
+S.mockScores = S.mockScores || {}; // "w1-L" -> value
+S.notes = S.notes || [];          // mistake notebook entries
+const save = () => localStorage.setItem(LS, JSON.stringify(S));
+
+const themeOf = mid => THEMES[S.themes[mid] ?? DEFAULT_THEMES[mid] ?? 0];
+function applyTheme(el, mid){
+  const t = themeOf(mid);
+  el.style.setProperty("--m-accent", t.a);
+  el.style.setProperty("--m-accent2", t.b);
+}
+
+/* ---------- band maths ---------- */
+function overallBand(a,b,c,d){
+  const avg = (a+b+c+d)/4;
+  const frac = avg - Math.floor(avg);
+  let r;
+  if (frac >= 0.75) r = Math.floor(avg) + 1;
+  else if (frac >= 0.25) r = Math.floor(avg) + 0.5;
+  else r = Math.floor(avg);
+  return {avg: avg.toFixed(3).replace(/0+$/,"").replace(/\.$/,""), band: r.toFixed(1)};
+}
+const RAW_TABLE = { // raw -> band (Listening & Reading Academic estimates)
+  L:[[39,9],[37,8.5],[35,8],[32,7.5],[30,7],[26,6.5],[23,6],[18,5.5],[16,5],[13,4.5],[10,4],[0,3.5]],
+  RA:[[39,9],[37,8.5],[35,8],[32,7.5],[30,7],[27,6.5],[23,6],[19,5.5],[15,5],[13,4.5],[10,4],[0,3.5]],
+  RG:[[39,9],[38,8.5],[36,8],[34,7.5],[32,7],[30,6.5],[26,6],[22,5.5],[18,5],[15,4.5],[12,4],[0,3.5]],
+};
+function rawToBand(kind, raw){
+  for (const [min, band] of RAW_TABLE[kind]) if (raw >= min) return band.toFixed(1);
+  return "3.5";
+}
+const bandOptions = sel => {
+  let h = "";
+  for (let b = 3; b <= 9; b += 0.5) h += `<option value="${b}" ${b==sel?"selected":""}>${b.toFixed(1)}</option>`;
+  return h;
+};
+
+/* ---------- navigation ---------- */
+const TABS = [{id:"dash", name:"Dashboard"}, ...D.modules.map(m => ({id:"m"+safe(m.id), name:m.name, mid:m.id})), {id:"risky", name:"Risky Techniques"}];
+let currentTab = "dash";
+function renderNav(){
+  $("#tabNav").innerHTML = TABS.map(t =>
+    `<button class="tab-btn ${t.id===currentTab?"active":""}" data-tab="${t.id}">${t.name}</button>`).join("");
+  $$(".tab-btn").forEach(b => b.onclick = () => showTab(b.dataset.tab));
+}
+function showTab(id){
+  currentTab = id; renderNav();
+  $$(".page").forEach(p => p.classList.toggle("show", p.id === "page-"+id));
+  try{window.scrollTo({top:0, behavior:"smooth"});}catch(e){}
+}
+
+/* ---------- dashboard ---------- */
+function moduleProgress(m){
+  const total = m.lessons.length;
+  const done = m.lessons.filter(l => S.done[l.id]).length;
+  return {done, total, pct: total ? Math.round(done/total*100) : 0};
+}
+function ringSVG(pct, color){
+  const r = 32, c = 2*Math.PI*r, off = c - (pct/100)*c;
+  return `<svg class="ring" viewBox="0 0 80 80">
+    <circle class="track" cx="40" cy="40" r="${r}" fill="none" stroke-width="8"/>
+    <circle class="prog" cx="40" cy="40" r="${r}" fill="none" stroke-width="8" stroke="${color}"
+      stroke-dasharray="${c}" stroke-dashoffset="${off}" transform="rotate(-90 40 40)"/>
+    <text class="ring-num" x="40" y="46" text-anchor="middle">${pct}%</text></svg>`;
+}
+const TARGETS = [
+  ["6.0","Competent user — many diploma / pathway programmes"],
+  ["6.5","Common university & migration threshold"],
+  ["7.0","Strong — most universities, professional registration"],
+  ["7.5+","Very good — top universities, competitive visas"],
+];
+const COURSE_WEEKS = [
+  "Week 1 — Foundation + Learn How to Learn (Modules 0 & 0.5) + diagnostic test",
+  "Week 2 — Listening 1.1–1.6 + daily prediction & spelling drills",
+  "Week 3 — Reading 2.1–2.7 + TFNG & paraphrase drills",
+  "Week 4 — Writing 3.1–3.7 + one Task 1 & one Task 2 daily",
+  "Week 5 — Speaking 4.1–4.6 + timer drills, record & review",
+  "Week 6 — Mixed practice + first full mock test + error log",
+  "Week 7 — Weakness targeting from mistake notebook + 2 mocks",
+  "Week 8 — Final mocks, exam-day rehearsal, light review",
+];
+const EXAM_CHECKS = [
+  "Passport / ID (same document used at booking)",
+  "Test confirmation / booking reference",
+  "Pencils, eraser, sharpener (paper test) — check centre rules",
+  "Water bottle (label removed if required)",
+  "Arrive 30–45 minutes early",
+  "Phone switched OFF and stored as instructed",
+  "Know your test centre address & route",
+  "Sleep well the night before — no cramming",
+  "Eat a proper breakfast; arrive calm",
+  "Speaking test time/venue confirmed (may differ from written)",
+];
+const HABITS = ["Retrieval practice (close book, write)","Spaced reviews due today","Practice > theory (1:5)","Vocabulary flashcards","Error log updated"];
+const DAYS = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+const SKILLS = ["Listening","Reading","Writing","Speaking"];
+const STAGES = ["1 · Unconscious incompetence","2 · Conscious incompetence","3 · Conscious competence","4 · Unconscious competence"];
+
+function renderDashboard(){
+  const rings = D.modules.map(m => {
+    const p = moduleProgress(m);
+    return `<div class="ring-card" data-goto="m${safe(m.id)}">${ringSVG(p.pct, themeOf(m.id).a)}
+      <div class="ring-name">${m.name}</div><div class="ring-sub">${p.done}/${p.total} lessons</div></div>`;
+  }).join("");
+  const targets = TARGETS.map(([b,u]) =>
+    `<div class="target-card ${S.target===b?"sel":""}" data-target="${b}"><div class="band">Band ${b}</div><div class="unlock">${u}</div></div>`).join("");
+  const course = COURSE_WEEKS.map((w,i) =>
+    `<label class="check-item"><input type="checkbox" data-course="${i}" ${S.courseChecks[i]?"checked":""}><span>${w}</span></label>`).join("");
+  const exam = EXAM_CHECKS.map((w,i) =>
+    `<label class="check-item"><input type="checkbox" data-exam="${i}" ${S.examChecks[i]?"checked":""}><span>${w}</span></label>`).join("");
+  const habitRows = HABITS.map((h,hi) => `<tr><td style="text-align:left">${h}</td>${DAYS.map((d,di)=>{
+      const k = `${hi}-${di}`; return `<td><input type="checkbox" data-habit="${k}" ${S.habits[k]?"checked":""}></td>`;}).join("")}</tr>`).join("");
+  const stageRows = SKILLS.map(sk => `<div class="field" style="margin-top:8px"><label>${sk} — which stage am I at?</label>
+      <select data-stage="${sk}">${STAGES.map((s,i)=>`<option value="${i+1}" ${S.stages[sk]==i+1?"selected":""}>${s}</option>`).join("")}</select></div>`).join("");
+
+  $("#page-dash").innerHTML = `
+  <div class="hero">
+    <h1>Your complete IELTS course, in one app.</h1>
+    <p>Structured lessons, flashcards, quizzes and practice tools for IELTS Academic &amp; General Training — built on test technique, retrieval practice and spaced repetition.</p>
+    <div class="facts-strip">
+      <span class="fact">4 sections</span><span class="fact">~2h 45m total</span>
+      <span class="fact">Band 0–9 · no pass/fail</span><span class="fact">Overall = average, rounded</span>
+      <span class="fact">Academic vs General Training</span>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="card"><h2>🎯 Target band</h2><p class="small">Pick your goal — it stays saved and shows in the top bar.</p>
+      <div class="target-grid">${targets}</div></div>
+    <div class="card"><h2>📊 Module progress</h2><p class="small">Tap a ring to jump to that module. Rings fill as you complete lessons.</p>
+      <div class="rings">${rings}</div></div>
+  </div>
+
+  <div class="grid">
+    <div class="card"><h2>🧮 Band rounding calculator</h2><p class="small">Enter 4 section bands → overall (.25 rounds up to .5 · .75 rounds up to whole · .125/.625 round down).</p>
+      <div class="calc-row">${SKILLS.map((s,i)=>`<div class="field"><label>${s}</label><select id="rb${i}">${bandOptions([7,6.5,6,5.5][i])}</select></div>`).join("")}</div>
+      <div class="result-box"><div class="big" id="rbOut">—</div><div class="note" id="rbNote"></div></div></div>
+    <div class="card"><h2>📈 Raw score → band (estimate)</h2><p class="small">Practice-test conversion. Official tables vary by ±1 mark — treat as an estimate.</p>
+      <div class="calc-row">
+        <div class="field"><label>Section</label><select id="rawKind"><option value="L">Listening</option><option value="RA">Reading Academic</option><option value="RG">Reading General</option></select></div>
+        <div class="field"><label>Raw score /40</label><input id="rawScore" type="number" min="0" max="40" value="30"></div>
+      </div>
+      <div class="result-box"><div class="big" id="rawOut">—</div><div class="note">Estimated band</div></div></div>
+  </div>
+
+  <div class="grid">
+    <div class="card"><h2>🗂️ Exam structure</h2>
+      <ul>
+        <li><strong>Listening</strong> — 4 parts, 40 questions, ~30 min (audio once; +10 min transfer on paper / +2 min review on computer)</li>
+        <li><strong>Reading</strong> — 3 passages, 40 questions, 60 min, no transfer time</li>
+        <li><strong>Writing</strong> — Task 1 (150+ words, ~20 min) + Task 2 (250+ words, ~40 min), 60 min total</li>
+        <li><strong>Speaking</strong> — 3 parts, 11–14 min, live human examiner</li>
+      </ul></div>
+    <div class="card"><h2>📅 30-day course map</h2><p class="small">Tick weeks off as you finish them.</p>${course}</div>
+  </div>
+
+  <div class="grid">
+    <div class="card"><h2>✅ Exam-day checklist</h2>${exam}</div>
+    <div class="card"><h2>🌱 Daily habits grid</h2><p class="small">One row per habit, one column per day. Retrieval + spaced review beat re-reading.</p>
+      <table class="data"><tr><th>Habit</th>${DAYS.map(d=>`<th>${d}</th>`).join("")}</tr>${habitRows}</table>
+      <h3>Four-stage self-check</h3>${stageRows}</div>
+  </div>`;
+
+  // wire up
+  $$(".ring-card").forEach(c => c.onclick = () => showTab(c.dataset.goto));
+  $$(".target-card").forEach(c => c.onclick = () => { S.target = c.dataset.target; save(); $("#targetChip").textContent = "Target: Band " + S.target; renderDashboard(); });
+  $$("[data-course]").forEach(cb => cb.onchange = () => { S.courseChecks[cb.dataset.course] = cb.checked; save(); });
+  $$("[data-exam]").forEach(cb => cb.onchange = () => { S.examChecks[cb.dataset.exam] = cb.checked; save(); });
+  $$("[data-habit]").forEach(cb => cb.onchange = () => { S.habits[cb.dataset.habit] = cb.checked; save(); });
+  $$("[data-stage]").forEach(sel => sel.onchange = () => { S.stages[sel.dataset.stage] = sel.value; save(); });
+  const calcRB = () => {
+    const v = [0,1,2,3].map(i => parseFloat($("#rb"+i).value));
+    const r = overallBand(...v);
+    $("#rbOut").textContent = "Band " + r.band;
+    $("#rbNote").textContent = `Average ${r.avg} → rounded to ${r.band}`;
+  };
+  [0,1,2,3].forEach(i => $("#rb"+i).onchange = calcRB); calcRB();
+  const calcRaw = () => {
+    const raw = Math.max(0, Math.min(40, parseInt($("#rawScore").value || "0", 10)));
+    $("#rawOut").textContent = "Band " + rawToBand($("#rawKind").value, raw);
+  };
+  $("#rawKind").onchange = calcRaw; $("#rawScore").oninput = calcRaw; calcRaw();
+}
+
+/* ---------- module pages ---------- */
+const MODULE_BLURBS = {
+  "0":"Test format, band maths, how examiners mark, diagnostic & target setting, and the Band Score Calculator.",
+  "0.5":"Justin Sung's learn-how-to-learn system: the four stages, 3 Pillars, retrieval, spaced repetition, vocabulary builder and trackers.",
+  "1":"Prediction, completion types, distractor defence, map labelling, spelling & the 2-minute check.",
+  "2":"Three reading speeds, TFNG/YNNG, matching, completion, the 20-minute system and the Paraphrasing Trainer.",
+  "3":"The four criteria, Task 1 (charts, process, maps, letters), Task 2 essay structure, planning & checking.",
+  "4":"Parts 1–3, the cue card, idiomatic language, pronunciation and the Speaking Timer Trainer.",
+  "5":"Mock schedule, error-log method, Mock Test Mode, Mistake Notebook and the Exam-Day Guide.",
+};
+
+function themePickerHTML(mid){
+  return `<div class="theme-picker"><span class="lbl">Theme</span>` + THEMES.map((t,i) =>
+    `<button class="swatch ${(S.themes[mid] ?? DEFAULT_THEMES[mid])===i?"sel":""}" title="${t.name}" data-theme="${mid}:${i}"
+      style="background:linear-gradient(135deg,${t.a},${t.b})"></button>`).join("") + `</div>`;
+}
+
+function renderModule(m){
+  const page = $("#page-m"+safe(m.id));
+  applyTheme(page, m.id);
+  const lessons = m.lessons.map(l => `
+    <div class="lesson-card" data-lesson="${l.id}">
+      <div><div class="ln">Lesson ${l.id}</div><div class="lt">${l.title}</div></div>
+      ${S.done[l.id] ? '<span class="done-badge">✓ Done</span>' : '<span class="ln">Open →</span>'}
+    </div>`).join("");
+  page.innerHTML = `
+    <div class="module-head">
+      <div><h1>Module ${m.id} — ${m.name}</h1><p>${MODULE_BLURBS[m.id]||""}</p></div>
+      ${themePickerHTML(m.id)}
+    </div>
+    <div class="subnav">
+      <button class="sub-btn active" data-sub="lessons">📖 Lessons (${m.lessons.length})</button>
+      <button class="sub-btn" data-sub="cards">🃏 Flashcards (${m.flashcards.length})</button>
+      <button class="sub-btn" data-sub="quiz">❓ Quiz (${m.quiz.length})</button>
+      <button class="sub-btn" data-sub="tasks">✍️ Practice tasks (${m.tasks.length})</button>
+      ${m.id==="4" ? '<button class="sub-btn" data-sub="timer">⏱️ Speaking timer</button>' : ""}
+      ${m.id==="5" ? '<button class="sub-btn" data-sub="tools">🛠️ Score tracker & notebook</button>' : ""}
+    </div>
+    <div class="subpage show" data-page="lessons">
+      <div class="lesson-list">${lessons}</div>
+      <div class="lesson-view" id="lv-${safe(m.id)}"></div>
+    </div>
+    <div class="subpage" data-page="cards">${flashcardsHTML(m)}</div>
+    <div class="subpage" data-page="quiz">${quizHTML(m)}</div>
+    <div class="subpage" data-page="tasks">${m.tasks.map(t=>`<div class="task-card"><h3>${t.title}</h3><div class="lesson-body">${t.html}</div></div>`).join("") || '<p class="small">Practice tasks for this module live inside the lessons.</p>'}</div>
+    ${m.id==="4" ? `<div class="subpage" data-page="timer">${timerHTML()}</div>` : ""}
+    ${m.id==="5" ? `<div class="subpage" data-page="tools">${toolsHTML()}</div>` : ""}
+  `;
+  // theme picker
+  $$(".swatch", page).forEach(sw => sw.onclick = () => {
+    const [mid, idx] = sw.dataset.theme.split(":");
+    S.themes[mid] = parseInt(idx, 10); save();
+    renderModule(m); renderDashboard();
+  });
+  // subnav
+  $$(".sub-btn", page).forEach(b => b.onclick = () => {
+    $$(".sub-btn", page).forEach(x => x.classList.toggle("active", x===b));
+    $$(".subpage", page).forEach(p => p.classList.toggle("show", p.dataset.page===b.dataset.sub));
+  });
+  // lessons
+  $$(".lesson-card", page).forEach(c => c.onclick = () => openLesson(m, c.dataset.lesson));
+  wireFlashcards(m); wireQuiz(m);
+  if (m.id==="4") wireTimer();
+  if (m.id==="5") wireTools();
+}
+
+function openLesson(m, lid){
+  const l = m.lessons.find(x => x.id===lid);
+  const view = $("#lv-"+safe(m.id));
+  view.innerHTML = `
+    <span class="back-link" id="back-${safe(m.id)}">← All lessons</span>
+    <div class="card"><h2>Lesson ${l.id} — ${l.title}</h2><div class="lesson-body">${l.html}</div>
+    <div class="complete-row">
+      <button class="btn" id="done-${safe(m.id)}">${S.done[l.id] ? "✓ Completed — tap to undo" : "Mark lesson complete"}</button>
+      <span class="small">Completing lessons fills your dashboard progress ring.</span>
+    </div></div>`;
+  view.classList.add("show");
+  $(".lesson-list", $("#page-m"+safe(m.id))).style.display = "none";
+  $("#back-"+safe(m.id)).onclick = () => { view.classList.remove("show"); $(".lesson-list", $("#page-m"+safe(m.id))).style.display = ""; };
+  $("#done-"+safe(m.id)).onclick = () => {
+    S.done[l.id] = !S.done[l.id]; save();
+    renderModule(m); renderDashboard();
+    openLesson(m, lid);
+  };
+  view.scrollIntoView && view.scrollIntoView({behavior:"smooth"});
+}
+
+/* ---------- flashcards ---------- */
+function flashcardsHTML(m){
+  if (!m.flashcards.length) return '<p class="small">No flashcards in this module yet.</p>';
+  return `<div class="flash-wrap">
+    <div class="flashcard" id="fc-${safe(m.id)}"><div class="flash-inner">
+      <div class="flash-face flash-front"><div class="tag">Question · tap to flip</div><div class="txt" id="fcq-${safe(m.id)}"></div></div>
+      <div class="flash-face flash-back"><div class="tag">Answer</div><div class="txt" id="fca-${safe(m.id)}"></div></div>
+    </div></div>
+    <div class="flash-nav">
+      <button class="btn ghost small-btn" id="fcprev-${safe(m.id)}">← Prev</button>
+      <span class="small" id="fccount-${safe(m.id)}"></span>
+      <button class="btn small-btn" id="fcnext-${safe(m.id)}">Next →</button>
+    </div>
+    <div style="text-align:center;margin-top:10px"><button class="btn ghost small-btn" id="fcshuffle-${safe(m.id)}">🔀 Shuffle</button></div>
+  </div>`;
+}
+function wireFlashcards(m){
+  if (!m.flashcards.length) return;
+  let order = m.flashcards.map((_,i)=>i), pos = 0;
+  const card = $("#fc-"+safe(m.id));
+  const show = () => {
+    const c = m.flashcards[order[pos]];
+    $("#fcq-"+safe(m.id)).textContent = c.front;
+    $("#fca-"+safe(m.id)).textContent = c.back;
+    $("#fccount-"+safe(m.id)).textContent = `${pos+1} / ${order.length}`;
+    card.classList.remove("flipped");
+  };
+  card.onclick = () => card.classList.toggle("flipped");
+  $("#fcnext-"+safe(m.id)).onclick = e => { e.stopPropagation(); pos = (pos+1)%order.length; show(); };
+  $("#fcprev-"+safe(m.id)).onclick = e => { e.stopPropagation(); pos = (pos-1+order.length)%order.length; show(); };
+  $("#fcshuffle-"+safe(m.id)).onclick = () => { order.sort(()=>Math.random()-.5); pos = 0; show(); };
+  show();
+}
+
+/* ---------- quiz ---------- */
+function quizHTML(m){
+  if (!m.quiz.length) return '<p class="small">No quiz in this module yet.</p>';
+  const best = S.quiz[m.id];
+  return `<p class="small" style="margin-top:8px">Answer all ${m.quiz.length} questions, then submit. ${best ? `Best score so far: <strong>${best.score}/${best.total}</strong>` : ""}</p>` +
+    m.quiz.map((q,qi) => `<div class="quiz-q"><div class="qtext">${qi+1}. ${q.q}</div>
+      ${q.options.map((o,oi)=>`<button class="opt" data-q="${qi}" data-o="${oi}">${"ABCD"[oi]}) ${o}</button>`).join("")}
+      <div class="why" id="why-${safe(m.id)}-${qi}"></div></div>`).join("") +
+    `<div style="text-align:center;margin-top:18px"><button class="btn" id="quizsubmit-${safe(m.id)}">Submit quiz</button>
+     <div class="score-banner" id="quizscore-${safe(m.id)}"></div></div>`;
+}
+function wireQuiz(m){
+  if (!m.quiz.length) return;
+  const picks = {};
+  $$(".opt", $("#page-m"+safe(m.id))).forEach(b => b.onclick = () => {
+    picks[b.dataset.q] = parseInt(b.dataset.o, 10);
+    $$(`.opt[data-q="${b.dataset.q}"]`, $("#page-m"+safe(m.id))).forEach(x => x.classList.toggle("sel", x===b));
+  });
+  $("#quizsubmit-"+safe(m.id)).onclick = () => {
+    let score = 0;
+    m.quiz.forEach((q,qi) => {
+      const opts = $$(`.opt[data-q="${qi}"]`, $("#page-m"+safe(m.id)));
+      opts.forEach((x,oi) => {
+        x.classList.remove("sel");
+        if (oi === q.answer) x.classList.add("correct");
+        else if (picks[qi] === oi) x.classList.add("wrong");
+      });
+      if (picks[qi] === q.answer) score++;
+      const why = $("#why-"+safe(m.id)+"-"+qi);
+      why.textContent = "💡 " + q.why; why.classList.add("show");
+    });
+    const prev = S.quiz[m.id];
+    if (!prev || score > prev.score) { S.quiz[m.id] = {score, total: m.quiz.length}; save(); }
+    $("#quizscore-"+safe(m.id)).textContent = `Score: ${score}/${m.quiz.length} ${score===m.quiz.length ? "🏆 Perfect!" : score>=m.quiz.length*0.7 ? "👍 Strong!" : "— review the explanations above"}`;
+    const qs=$("#quizscore-"+safe(m.id)); qs.scrollIntoView && qs.scrollIntoView({behavior:"smooth"});
+  };
+}
+
+/* ---------- speaking timer ---------- */
+function timerHTML(){
+  return `<div class="card" style="margin-top:14px"><h2>⏱️ Speaking Timer Trainer</h2>
+    <p class="small">Part 2 routine: <strong>1 minute prep</strong> (keyword trail) → <strong>2 minutes talk</strong>. Press start and speak out loud.</p>
+    <div class="timer-phase" id="timerPhase">Ready</div>
+    <div class="timer-display" id="timerDisplay">1:00</div>
+    <div style="text-align:center;display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
+      <button class="btn" id="timerStart">▶ Start Part 2 routine</button>
+      <button class="btn ghost" id="timerReset">Reset</button>
+    </div>
+    <p class="small" style="text-align:center;margin-top:12px">Also try: Part 1 answers in 20–30 seconds each · Part 3 answers with OREC (Opinion → Reason → Example → Conclusion).</p></div>`;
+}
+let timerInt = null;
+function wireTimer(){
+  const disp = $("#timerDisplay"), phase = $("#timerPhase");
+  const fmt = s => `${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`;
+  const run = (secs, label, next) => {
+    phase.textContent = label; let left = secs; disp.textContent = fmt(left);
+    timerInt = setInterval(() => {
+      left--; disp.textContent = fmt(Math.max(left,0));
+      if (left <= 0) { clearInterval(timerInt); if (next) next(); else { phase.textContent = "Done ✓"; } }
+    }, 1000);
+  };
+  $("#timerStart").onclick = () => {
+    clearInterval(timerInt);
+    run(60, "Prep — keyword trail", () => run(120, "Talk — keep going!"));
+  };
+  $("#timerReset").onclick = () => { clearInterval(timerInt); phase.textContent = "Ready"; disp.textContent = "1:00"; };
+}
+
+/* ---------- mock tools ---------- */
+function toolsHTML(){
+  const rows = Array.from({length:8},(_,w) => `<tr><td>Week ${w+1}</td>${["L","R","W","S"].map(s=>{
+      const k = `w${w+1}-${s}`; return `<td><input data-mock="${k}" type="number" step="0.5" min="0" max="9" value="${S.mockScores[k]||""}" placeholder="—"></td>`;}).join("")}<td data-mockavg="${w+1}">—</td></tr>`).join("");
+  const notes = S.notes.map((n,i) => `<div class="note-entry"><div class="when">${n.when} · ${n.code||"note"}</div>${n.text}
+    <button class="btn ghost small-btn" data-delnote="${i}" style="float:right">✕</button></div>`).join("");
+  return `<div class="card" style="margin-top:14px"><h2>📈 8-week mock score tracker</h2>
+    <p class="small">Enter each mock's band per skill. Overall uses the IELTS rounding rule. Ready = target hit on 2 separate mocks.</p>
+    <table class="data"><tr><th>Week</th><th>Listening</th><th>Reading</th><th>Writing</th><th>Speaking</th><th>Overall</th></tr>${rows}</table></div>
+  <div class="card" style="margin-top:14px"><h2>📓 Mistake notebook</h2>
+    <p class="small">Log every error with its code (SP spelling · PL plural · TF true/false · KW keyword · TM time · AR article · TN tense · CO cohesion...). Review every Sunday — 60–70% of lost marks come from 2–3 error types.</p>
+    <div class="calc-row"><div class="field"><label>Error code</label><input id="noteCode" placeholder="e.g. SP"></div></div>
+    <textarea class="note" id="noteText" placeholder="What went wrong, and what will you do next time?"></textarea>
+    <div style="margin-top:10px"><button class="btn" id="noteAdd">Add entry</button></div>
+    <div id="noteList">${notes || '<p class="small" style="margin-top:10px">No entries yet — your first mock will fill this.</p>'}</div></div>`;
+}
+function wireTools(){
+  const updAvg = () => {
+    for (let w=1; w<=8; w++){
+      const vals = ["L","R","W","S"].map(s => parseFloat(S.mockScores[`w${w}-${s}`]));
+      const cell = $(`[data-mockavg="${w}"]`);
+      cell.textContent = vals.every(v => !isNaN(v)) ? overallBand(...vals).band : "—";
+    }
+  };
+  $$("[data-mock]").forEach(inp => inp.oninput = () => { S.mockScores[inp.dataset.mock] = inp.value; save(); updAvg(); });
+  updAvg();
+  $("#noteAdd").onclick = () => {
+    const text = $("#noteText").value.trim(); if (!text) return;
+    S.notes.unshift({when: new Date().toLocaleDateString("en-IN"), code: $("#noteCode").value.trim().toUpperCase(), text});
+    save(); renderModule(D.modules.find(m=>m.id==="5"));
+  };
+  $$("[data-delnote]").forEach(b => b.onclick = () => { S.notes.splice(parseInt(b.dataset.delnote,10),1); save(); renderModule(D.modules.find(m=>m.id==="5")); });
+}
+
+/* ---------- risky tab ---------- */
+function renderRisky(){
+  $("#page-risky").innerHTML = `
+    <div class="risky-banner"><strong>⚠️ Teacher's judgement section.</strong> Everything on this page is a risky or penalised technique — memorised templates, copied phrases and shortcuts that examiners are trained to spot. Read it to recognise and avoid them, or use at your own judgement as a teacher. These never appear inside the lessons.</div>
+    <div class="card"><div class="lesson-body">${D.riskyHtml}</div></div>`;
+}
+
+/* ---------- init ---------- */
+function init(){
+  const main = $("#app");
+  main.innerHTML = `<section class="page show" id="page-dash"></section>` +
+    D.modules.map(m => `<section class="page" id="page-m${safe(m.id)}"></section>`).join("") +
+    `<section class="page" id="page-risky"></section>`;
+  $("#targetChip").textContent = "Target: Band " + S.target;
+  renderNav(); renderDashboard();
+  D.modules.forEach(renderModule);
+  renderRisky();
+  showTab("dash");
+}
+init();
