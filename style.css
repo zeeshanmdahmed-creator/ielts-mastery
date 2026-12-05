@@ -135,11 +135,6 @@ main .grid + .grid{border-top:3px solid var(--line);margin-top:34px;padding-top:
 .module-head p{opacity:.93;font-size:14px;max-width:560px;margin-top:5px}
 body[data-apptheme="light"] .module-head{background:linear-gradient(130deg,#1d4ed8,#173a8f)}
 body[data-apptheme="calm"] .module-head{filter:saturate(.65)}
-.theme-picker{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
-.theme-picker .lbl{font-size:11.5px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;opacity:.9}
-.swatch{width:30px;height:30px;border-radius:50%;border:3px solid rgba(255,255,255,.35);cursor:pointer;transition:transform .15s,border-color .15s}
-.swatch:hover{transform:scale(1.15)}
-.swatch.sel{border-color:#fff;transform:scale(1.18)}
 .module-accent{color:var(--m-accent,#1d4ed8)}
 .btn{border:none;cursor:pointer;border-radius:8px;padding:10px 18px;font-size:14px;font-weight:700;color:#fff;background:linear-gradient(135deg,var(--m-accent,#1d4ed8),var(--m-accent2,#173a8f));transition:transform .15s,box-shadow .15s;box-shadow:0 6px 16px rgba(23,58,143,.22)}
 .btn:hover{transform:translateY(-1px)}
@@ -147,11 +142,7 @@ body[data-apptheme="calm"] .module-head{filter:saturate(.65)}
 .btn.ghost:hover{background:var(--navhover);color:var(--accent2)}
 .btn.small-btn{padding:7px 13px;font-size:12.5px;border-radius:6px}
 
-/* ---------- module structure panels (PTE-style overview tables) ---------- */
-.structure-card{margin-top:16px;border-left:6px solid var(--m-accent,#1d4ed8)}
-.struct-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
-.struct-head h2{border-bottom:none;margin-bottom:0;padding-bottom:0}
-.struct-toggle{flex:0 0 auto}
+/* ---------- module structure content (inside Reference accordion) ---------- */
 .struct-body{margin-top:6px}
 .struct-body .lesson-body h3{margin-top:1.2rem}
 .struct-body .lesson-body table{margin:.6rem 0 .4rem}
@@ -284,8 +275,6 @@ body[data-apptheme="bright"] .fact{background:#ffffff;border:1px solid var(--lin
 body[data-apptheme="bright"] .module-head{color:var(--ink);background:linear-gradient(130deg,#ffffff,#f8fafc);border:1px solid var(--line);border-left:6px solid var(--m-accent,#1d4ed8)}
 body[data-apptheme="bright"] .module-head h1{color:var(--m-accent2,#173a8f)}
 body[data-apptheme="bright"] .module-head p{color:var(--body-text);opacity:1}
-body[data-apptheme="bright"] .swatch{border-color:rgba(31,36,48,.18)}
-body[data-apptheme="bright"] .swatch.sel{border-color:var(--ink)}
 body[data-apptheme="bright"] .flash-front{background:linear-gradient(140deg,#ffffff,#f8fafc);color:var(--ink);border:1px solid var(--line);border-left:6px solid var(--m-accent,#1d4ed8)}
 body[data-apptheme="bright"] .flash-front .tag{color:var(--m-accent,#1d4ed8)}
 
@@ -302,7 +291,6 @@ body[data-apptheme="bright"] .flash-front .tag{color:var(--m-accent,#1d4ed8)}
 .pte-progress-box .ring{width:56px;height:56px;flex:0 0 auto}
 .pte-progress-title{font-family:var(--serif);font-weight:700;font-size:14px;color:var(--head)}
 .pte-progress-sub{font-size:11.5px;color:var(--muted);line-height:1.45}
-.pte-band .theme-picker{justify-content:flex-end}
 .pte-subnav{flex:1 1 100%;margin:6px 0 0;position:relative;z-index:1}
 .pte-subnav .sub-btn{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.30);color:#fff}
 .pte-subnav .sub-btn:hover{background:rgba(255,255,255,.26);color:#fff}
@@ -364,20 +352,20 @@ body[data-apptheme="calm"] .pte-band{filter:saturate(.7)}
 .lv-card{margin-top:16px;border-left:6px solid var(--m-accent,#1d4ed8)}
 .lv-grid2 .lv-card{margin-top:0}
 .lv-card h3{margin-bottom:8px}
-.lv-keyfact{margin-top:12px;background:var(--risky-bg);border:1.5px solid var(--risky-border);border-left:6px solid var(--risky-border);border-radius:8px;padding:10px 14px;font-size:13.5px;color:var(--risky-ink);font-weight:600}
+.lv-keyfact{margin-top:12px;background:var(--soft);border:1px solid var(--line);border-left:6px solid var(--m-accent,#1d4ed8);border-radius:8px;padding:10px 14px;font-size:13.5px;color:var(--body-text);font-weight:600}
 .lv-steps{list-style:none;margin-top:6px}
 .lv-steps li{display:flex;gap:12px;align-items:flex-start;padding:9px 0;border-bottom:1px solid var(--line);font-size:14.5px}
 .lv-steps li:last-child{border-bottom:none}
 .lv-step-num{flex:0 0 auto;background:linear-gradient(135deg,var(--m-accent,#1d4ed8),var(--m-accent2,#173a8f));color:#fff;font-weight:800;font-size:12px;border-radius:6px;padding:3px 8px;margin-top:2px}
 .lv-more{margin-top:10px}
-.lv-warn{margin-top:16px;background:var(--good-bg);border:1.5px solid var(--good-border);border-left:6px solid var(--good-border);border-radius:8px;padding:13px 16px;font-size:14px;color:var(--body-text)}
-.lv-warn strong{color:var(--good-ink)}
+.lv-warn{margin-top:16px;background:var(--soft);border:1px solid var(--line);border-left:6px solid var(--m-accent,#1d4ed8);border-radius:8px;padding:13px 16px;font-size:14px;color:var(--body-text)}
+.lv-warn strong{color:var(--m-accent2,#173a8f)}
 .lv-tips,.lv-mistakes{list-style:none;font-size:14px}
 .lv-tips li{padding:5px 0;color:var(--body-text)}
-.lv-mistakes-card{background:var(--risky-bg);border-color:var(--risky-border)}
+.lv-mistakes-card{border-left-color:var(--risky-border)}
 .lv-mistakes li{padding:5px 0 5px 16px;position:relative;color:var(--body-text)}
 .lv-mistakes li::before{content:"•";position:absolute;left:2px;color:var(--risky-border);font-weight:800}
-.lv-drill{background:var(--risky-bg);border-color:var(--risky-border)}
+.lv-drill{background:var(--soft)}
 .lv-drill-flex{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start}
 .lv-drill-text{flex:1 1 340px}
 .lv-timer-box{flex:0 0 auto;text-align:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 18px}
@@ -392,6 +380,55 @@ body[data-apptheme="calm"] .pte-band{filter:saturate(.7)}
 .lv-check-item input{margin-top:3px}
 .lv-footer{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:20px}
 @media(max-width:860px){.lv-grid2{grid-template-columns:1fr}.lv-band h1{font-size:22px}.lv-band{padding:16px}}
+
+/* ---------- restructure 2026-12-05: orientation + clear hierarchy ---------- */
+/* Dashboard: Continue where you left off */
+.continue-card{margin-top:16px;border-left:6px solid var(--accent);display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+.continue-card h2{border-bottom:none;margin-bottom:2px;padding-bottom:0}
+.continue-main{flex:1 1 320px;min-width:260px}
+
+/* Module home: Start here strip */
+.start-here{margin-top:16px;border-left:6px solid var(--m-accent,#1d4ed8);display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+.sh-main{flex:1 1 340px;min-width:260px}
+.sh-facts{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.sh-fact{background:var(--navbg);border:1px solid var(--line);color:var(--accent2);padding:5px 12px;border-radius:999px;font-size:12px;font-weight:700;letter-spacing:.3px}
+.sh-action{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+
+/* Module home: Reference accordion */
+.ref-card{margin-top:26px;padding:0;overflow:hidden}
+.ref-head{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;background:var(--card2);border:none;cursor:pointer;padding:16px 20px;font-family:var(--serif);font-size:1.1rem;font-weight:700;color:var(--head);text-align:left}
+.ref-head:hover{background:var(--toc-hover)}
+.ref-chev{font-size:1.1rem;color:var(--m-accent,#1d4ed8);font-weight:800}
+.ref-body{padding:6px 20px 20px}
+.ref-block{margin-top:18px}
+.ref-block + .ref-block{border-top:3px solid var(--line);padding-top:18px}
+.ref-block h3{font-size:1.15rem;margin:2px 0 8px;color:var(--accent2)}
+.ref-block .lesson-body h4{margin-top:1.2rem}
+
+/* Lesson page: "In this lesson" TOC (sticky on desktop) */
+.lv-toc{margin-top:16px;border-left:6px solid var(--m-accent,#1d4ed8);position:sticky;top:134px;z-index:30}
+.lv-toc-links{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.lv-toc-link{border:1px solid var(--line);background:var(--navbg);color:var(--ink);padding:6px 13px;border-radius:999px;font-size:12.5px;font-weight:700;cursor:pointer;transition:all .15s}
+.lv-toc-link:hover{background:var(--navhover);color:var(--accent2)}
+
+/* Lesson page: numbered sections */
+.lv-sec{margin-top:30px;scroll-margin-top:210px}
+.lv-sec-title{display:flex;align-items:center;gap:11px;font-size:1.35rem;padding-bottom:.35rem;border-bottom:2px solid var(--line)}
+.lv-sec-num{flex:0 0 auto;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-size:14px;font-weight:800;color:#fff;background:linear-gradient(135deg,var(--m-accent,#1d4ed8),var(--m-accent2,#173a8f))}
+.lv-sec .lv-grid2{margin-top:16px}
+
+/* Collapsibles (Full explanation / Reference tables) */
+.lv-details{margin-top:14px;border:1px solid var(--line);border-radius:8px;background:var(--card2);padding:12px 16px}
+.lv-details summary{cursor:pointer;font-weight:700;font-size:14px;color:var(--accent2)}
+.lv-details summary:hover{color:var(--accent)}
+.lv-details .lv-more{margin-top:10px}
+.lv-tables-details{background:transparent;border:none;padding:0}
+.lv-tables-details summary{padding:12px 16px;border:1px solid var(--line);border-radius:8px;background:var(--card2)}
+@media(max-width:860px){
+  .lv-toc{position:static}
+  .lv-sec{scroll-margin-top:150px}
+  .continue-card,.start-here{flex-direction:column;align-items:flex-start}
+}
 
 /* ---------- responsive (book breakpoints) ---------- */
 @media(max-width:860px){
@@ -411,7 +448,7 @@ body[data-apptheme="calm"] .pte-band{filter:saturate(.7)}
   .apptheme-switch{order:3}
 }
 @media print{
-  .topbar,.tabnav,.footer,.theme-picker,.apptheme-switch{display:none}
+  .topbar,.tabnav,.footer,.apptheme-switch{display:none}
   main{max-width:none;padding:0}
   body{font-size:11pt}
   .risky,.badgood,.risky-banner{break-inside:avoid}
