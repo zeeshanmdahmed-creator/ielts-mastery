@@ -44,6 +44,8 @@ S.mockScores = S.mockScores || {}; // "w1-L" -> value
 S.notes = S.notes || [];          // mistake notebook entries
 S.lessonChecks = S.lessonChecks || {}; // lessonId -> {idx:true} homework checklist
 S.pads = S.pads || {};            // lessonId -> practice pad text
+S.diagnostic = S.diagnostic || null; // {date, scores:{mid:correct}, total:5, weakest:mid} — 5-min diagnostic
+S.predictor = S.predictor || {L:30, R:30, rkind:"RA", W:6.5, S:7.0}; // score predictor inputs
 S.appTheme = S.appTheme || "bright"; // global theme; saved choices kept, first visit = Bright
 if (!APP_THEMES.some(t => t.id === S.appTheme)) S.appTheme = "bright";
 /* One-time theme migration (2026-12-05): owner asked for Bright as the default,
@@ -107,11 +109,12 @@ const TABS = [{id:"dash", name:"Dashboard"}, ...D.modules.map(m => ({id:"m"+safe
 let currentTab = "dash";
 function renderNav(){
   $("#tabNav").innerHTML = TABS.map(t =>
-    `<button class="tab-btn ${t.id===currentTab?"active":""}" data-tab="${t.id}">${t.name}</button>`).join("");
+    `<button class="tab-btn ${(t.id===currentTab || (currentTab==="diag" && t.id==="dash"))?"active":""}" data-tab="${t.id}">${t.name}</button>`).join("");
   $$(".tab-btn").forEach(b => b.onclick = () => showTab(b.dataset.tab));
 }
 function showTab(id){
   clearLessonTimer();
+  clearDiagTimer();
   currentTab = id; renderNav();
   $$(".page").forEach(p => p.classList.toggle("show", p.id === "page-"+id));
   try{window.scrollTo({top:0, behavior:"smooth"});}catch(e){}
@@ -193,6 +196,317 @@ const DAYS = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
 const SKILLS = ["Listening","Reading","Writing","Speaking"];
 const STAGES = ["1 · Unconscious incompetence","2 · Conscious incompetence","3 · Conscious competence","4 · Unconscious competence"];
 
+/* ---------- diagnostic test (2026-12-05, professional features) ---------- */
+/* 20 questions = 5 per skill, drawn from the existing module quiz banks
+   (representative picks, easy→hard spread). No new facts invented. */
+const DIAG_PICKS = {"1":[0,4,6,10,14], "2":[0,3,6,9,13], "3":[0,2,9,12,14], "4":[0,4,6,9,13]};
+const DIAG_SKILLS = ["1","2","3","4"]; // Listening, Reading, Writing, Speaking
+const DIAG_FOCUS = {
+  "1":{lesson:"1.2", text:"Predict every gap before the audio, wait for the correction, and protect spelling in the 2-minute check. One spelling can be one band."},
+  "2":{lesson:"2.3", text:"Match meaning, not words — True/False/Not Given is the #1 mark-loser. Work to the 20-minute-per-passage system with alarms at 20/40/57."},
+  "3":{lesson:"3.1", text:"Task 2 is 2/3 of your Writing band. Clear overview in Task 1, clear position in Task 2 — no overview caps Task 1 at Band 5. Accurate beats fancy."},
+  "4":{lesson:"4.1", text:"Band 7 lives in Part 3: extend then stop (Part 1), keyword trail (Part 2), society not you (Part 3). One criterion at Band 6 holds the whole score down."},
+};
+function diagQuestions(){
+  const qs = [];
+  for (const mid of DIAG_SKILLS){
+    const m = D.modules.find(x => x.id === mid);
+    for (const qi of DIAG_PICKS[mid]){
+      const q = m.quiz[qi];
+      if (q) qs.push({mid, skill:m.name, q:q.q, options:q.options, answer:q.answer, why:q.why});
+    }
+  }
+  return qs;
+}
+let diagTimerInt = null;
+function clearDiagTimer(){ if (diagTimerInt) { clearInterval(diagTimerInt); diagTimerInt = null; } }
+let diagState = null;
+function startDiagnostic(){
+  clearDiagTimer();
+  diagState = {qs: diagQuestions(), idx: 0, picks: {}, startedAt: Date.now()};
+  showTab("diag");
+  renderDiagQuestion();
+  diagTimerInt = setInterval(() => {
+    const el = $("#diagElapsed");
+    if (!el || !diagState) { clearDiagTimer(); return; }
+    const s = Math.floor((Date.now() - diagState.startedAt) / 1000);
+    el.textContent = `${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`;
+  }, 1000);
+}
+function renderDiagQuestion(){
+  const page = $("#page-diag");
+  const {qs, idx, picks} = diagState;
+  const q = qs[idx];
+  const pct = Math.round(idx / qs.length * 100);
+  const last = idx === qs.length - 1;
+  page.innerHTML = `
+  <div class="card diag-card">
+    <div class="diag-top">
+      <div>
+        <div class="pte-card-kicker">🧪 5-Minute Diagnostic</div>
+        <h2>Question ${idx+1} of ${qs.length} · ${q.skill}</h2>
+      </div>
+      <div class="diag-elapsed">⏱ <span id="diagElapsed">0:00</span></div>
+    </div>
+    <div class="diag-progress"><i style="width:${pct}%"></i></div>
+    <div class="quiz-q diag-q">
+      <div class="qtext">${q.q}</div>
+      ${q.options.map((o,oi)=>`<button class="opt ${picks[idx]===oi?"sel":""}" data-diag-opt="${oi}">${"ABCD"[oi]}) ${o}</button>`).join("")}
+    </div>
+    <div class="diag-nav">
+      <button class="btn ghost small-btn" data-diag-quit>Quit diagnostic</button>
+      <button class="btn" data-diag-next ${picks[idx]===undefined?"disabled":""}>${last ? "See my results →" : "Next →"}</button>
+    </div>
+  </div>`;
+  $$("[data-diag-opt]", page).forEach(b => b.onclick = () => {
+    diagState.picks[idx] = parseInt(b.dataset.diagOpt, 10);
+    renderDiagQuestion();
+  });
+  $("[data-diag-quit]", page).onclick = () => { clearDiagTimer(); diagState = null; showTab("dash"); };
+  $("[data-diag-next]", page).onclick = () => {
+    if (diagState.picks[idx] === undefined) return;
+    if (last) finishDiagnostic();
+    else { diagState.idx++; renderDiagQuestion(); }
+  };
+}
+function skillBarHTML(name, score, total, weakest){
+  const pct = total ? Math.round(score/total*100) : 0;
+  return `<div class="score-bar-row ${weakest?"weakest":""}">
+    <span class="score-bar-name">${name}${weakest?' <span class="badge badge-critical">Focus</span>':""}</span>
+    <span class="score-bar"><i style="width:${pct}%"></i></span>
+    <span class="score-bar-val">${score}/${total}</span></div>`;
+}
+function finishDiagnostic(){
+  clearDiagTimer();
+  const scores = {};
+  for (const mid of DIAG_SKILLS) scores[mid] = 0;
+  diagState.qs.forEach((q, i) => { if (diagState.picks[i] === q.answer) scores[q.mid]++; });
+  let weakest = DIAG_SKILLS[0];
+  for (const mid of DIAG_SKILLS) if (scores[mid] < scores[weakest]) weakest = mid;
+  S.diagnostic = {date: new Date().toISOString().slice(0,10), scores, total: 5, weakest};
+  save();
+  diagState = null;
+  renderDashboard();
+  renderDiagResults();
+}
+function diagFocusHTML(weakest){
+  const m = D.modules.find(x => x.id === weakest);
+  const f = DIAG_FOCUS[weakest];
+  const lesson = m.lessons.find(l => l.id === f.lesson) || m.lessons[0];
+  return `
+  <div class="diag-focus">
+    <div class="pte-card-kicker">🎯 Diagnostic focus</div>
+    <h3>Your focus: ${m.name}</h3>
+    <p>${f.text}</p>
+    <button class="btn" data-diag-goto="${m.id}" data-diag-lesson="${lesson.id}">Start with Lesson ${lesson.id} — ${lesson.title} →</button>
+  </div>`;
+}
+function renderDiagResults(){
+  const d = S.diagnostic;
+  const bars = DIAG_SKILLS.map(mid => {
+    const m = D.modules.find(x => x.id === mid);
+    return skillBarHTML(m.name, d.scores[mid], d.total, mid === d.weakest);
+  }).join("");
+  const totalScore = DIAG_SKILLS.reduce((a,mid) => a + d.scores[mid], 0);
+  $("#page-diag").innerHTML = `
+  <div class="card diag-card">
+    <div class="pte-card-kicker">🧪 Diagnostic results · ${d.date}</div>
+    <h2>You scored ${totalScore}/20 across the four skills</h2>
+    <p class="small">Strategy knowledge check — it shows where your technique is strong and where marks are leaking. It is not a band score.</p>
+    <div class="score-bars">${bars}</div>
+    ${diagFocusHTML(d.weakest)}
+    <div class="diag-nav">
+      <button class="btn ghost small-btn" data-diag-retake>↻ Retake diagnostic</button>
+      <button class="btn" data-diag-dash>Back to dashboard</button>
+    </div>
+  </div>`;
+  wireDiagFocusButtons($("#page-diag"));
+  $("[data-diag-retake]", $("#page-diag")).onclick = () => startDiagnostic();
+  $("[data-diag-dash]", $("#page-diag")).onclick = () => showTab("dash");
+}
+function wireDiagFocusButtons(root){
+  $$("[data-diag-goto]", root).forEach(b => b.onclick = () => {
+    const m = D.modules.find(x => x.id === b.dataset.diagGoto);
+    showTab("m"+safe(m.id));
+    openLesson(m, b.dataset.diagLesson);
+  });
+}
+function diagnosticCardHTML(){
+  const d = S.diagnostic;
+  if (!d) return `
+  <div class="card diag-dash-card">
+    <div class="pte-card-kicker">🧪 Diagnostic test</div>
+    <h2>Take the 5-minute Diagnostic</h2>
+    <p class="small">20 quick strategy questions — 5 each for Listening, Reading, Writing and Speaking. Find your weakest skill and get a personalised starting point.</p>
+    <button class="btn" data-diag-start>▶ Start diagnostic (20 questions)</button>
+  </div>`;
+  const bars = DIAG_SKILLS.map(mid => {
+    const m = D.modules.find(x => x.id === mid);
+    return skillBarHTML(m.name, d.scores[mid], d.total, mid === d.weakest);
+  }).join("");
+  return `
+  <div class="card diag-dash-card">
+    <div class="pte-card-kicker">🧪 Diagnostic test · last taken ${d.date}</div>
+    <h2>Your diagnostic result</h2>
+    <div class="score-bars">${bars}</div>
+    ${diagFocusHTML(d.weakest)}
+    <div style="margin-top:14px"><button class="btn ghost small-btn" data-diag-retake>↻ Retake diagnostic</button></div>
+  </div>`;
+}
+
+/* ---------- score predictor (2026-12-05) ---------- */
+function predictorCalc(){
+  const p = S.predictor;
+  const L = parseFloat(rawToBand("L", Math.max(0, Math.min(40, p.L))));
+  const R = parseFloat(rawToBand(p.rkind, Math.max(0, Math.min(40, p.R))));
+  const W = parseFloat(p.W), Sp = parseFloat(p.S);
+  const overall = overallBand(L, R, W, Sp);
+  const bands = {Listening:L, Reading:R, Writing:W, Speaking:Sp};
+  let lowest = "Listening";
+  for (const k of Object.keys(bands)) if (bands[k] < bands[lowest]) lowest = k;
+  const targetNum = parseFloat(S.target) || 7.0;
+  const gap = Math.round((targetNum - parseFloat(overall.band)) * 10) / 10;
+  return {bands, overall, lowest, targetNum, gap};
+}
+const FIX_TIPS = {
+  Listening:"Predict every gap before the audio, wait for corrections, and protect spelling in the 2-minute check (Lessons 1.2 & 1.6).",
+  Reading:"Match meaning, not words. TFNG is the #1 mark-loser — use the 20-minute-per-passage system (Lessons 2.3 & 2.6).",
+  Writing:"Task 2 is 2/3 of the band: clear position, plan 5 / write 30 / check 5, accurate beats fancy (Lessons 3.5 & 3.6).",
+  Speaking:"Band 7 lives in Part 3: extend then stop, keyword trail, society not you (Lessons 4.2–4.4).",
+};
+function predictorCardHTML(){
+  const p = S.predictor;
+  const bandSlider = (id, label, val) => `
+    <div class="field"><label>${label}: <span id="${id}Val">${parseFloat(val).toFixed(1)}</span></label>
+      <input id="${id}" type="range" min="4" max="9" step="0.5" value="${val}"></div>`;
+  return `
+  <div class="card predictor-card">
+    <h2>🎯 Score Predictor</h2>
+    <p class="small">Enter your latest mock/practice scores. Listening &amp; Reading use the same conversion tables as the calculator above (±1 mark estimate).</p>
+    <div class="calc-row">
+      <div class="field"><label>Listening raw /40</label><input id="predL" type="number" min="0" max="40" value="${p.L}"></div>
+      <div class="field"><label>Reading raw /40</label><input id="predR" type="number" min="0" max="40" value="${p.R}"></div>
+      <div class="field"><label>Reading type</label><select id="predRKind">
+        <option value="RA" ${p.rkind==="RA"?"selected":""}>Academic</option>
+        <option value="RG" ${p.rkind==="RG"?"selected":""}>General Training</option></select></div>
+    </div>
+    <div class="calc-row">
+      ${bandSlider("predW", "Writing band", p.W)}
+      ${bandSlider("predS", "Speaking band", p.S)}
+    </div>
+    <div class="result-box"><div class="big" id="predOverall">—</div><div class="note" id="predGap"></div></div>
+    <div class="score-bars" id="predBars"></div>
+    <div class="pred-fix" id="predFix"></div>
+  </div>`;
+}
+function wirePredictor(){
+  const upd = () => {
+    S.predictor = {
+      L: Math.max(0, Math.min(40, parseInt($("#predL").value || "0", 10))),
+      R: Math.max(0, Math.min(40, parseInt($("#predR").value || "0", 10))),
+      rkind: $("#predRKind").value,
+      W: parseFloat($("#predW").value),
+      S: parseFloat($("#predS").value),
+    };
+    save();
+    $("#predWVal").textContent = S.predictor.W.toFixed(1);
+    $("#predSVal").textContent = S.predictor.S.toFixed(1);
+    const r = predictorCalc();
+    $("#predOverall").textContent = "Predicted Band " + r.overall.band;
+    $("#predGap").textContent = r.gap > 0
+      ? `Average ${r.overall.avg} → ${r.overall.band} · ${r.gap.toFixed(1)} below your Band ${S.target} target`
+      : r.gap < 0
+        ? `Average ${r.overall.avg} → ${r.overall.band} · ${Math.abs(r.gap).toFixed(1)} above your Band ${S.target} target 🎉`
+        : `Average ${r.overall.avg} → ${r.overall.band} · exactly on your Band ${S.target} target ✓`;
+    $("#predBars").innerHTML = Object.entries(r.bands).map(([k,v]) => `
+      <div class="score-bar-row ${k===r.lowest?"weakest":""}">
+        <span class="score-bar-name">${k}${k===r.lowest?' <span class="badge badge-critical">Fix first</span>':""}</span>
+        <span class="score-bar"><i style="width:${Math.round(v/9*100)}%"></i></span>
+        <span class="score-bar-val">${v.toFixed(1)}</span></div>`).join("");
+    $("#predFix").innerHTML = `<strong>Fix first: ${r.lowest} (${r.bands[r.lowest].toFixed(1)}).</strong> ${FIX_TIPS[r.lowest]}`;
+  };
+  ["predL","predR","predRKind","predW","predS"].forEach(id => {
+    const el = $("#"+id); el.oninput = upd; el.onchange = upd;
+  });
+  upd();
+}
+
+/* ---------- printable progress report (2026-12-05) ---------- */
+function buildReportHTML(){
+  const today = new Date().toISOString().slice(0,10);
+  const d = S.diagnostic;
+  const diagSection = d ? `
+    <h2>Diagnostic test (${d.date})</h2>
+    <table><tr><th>Skill</th><th>Score</th></tr>
+    ${DIAG_SKILLS.map(mid => { const m = D.modules.find(x => x.id === mid);
+      return `<tr><td>${m.name}${mid===d.weakest?" — focus":""}</td><td>${d.scores[mid]}/${d.total}</td></tr>`; }).join("")}
+    </table>
+    <p><strong>Focus:</strong> ${D.modules.find(x => x.id === d.weakest).name} — ${DIAG_FOCUS[d.weakest].text}</p>`
+    : `<h2>Diagnostic test</h2><p>Not taken yet.</p>`;
+  const modRows = D.modules.map(m => {
+    const p = moduleProgress(m);
+    const q = S.quiz[m.id];
+    return `<tr><td>${m.name}</td><td>${p.done}/${p.total}</td><td>${p.pct}%</td><td>${q ? q.score+"/"+q.total : "—"}</td></tr>`;
+  }).join("");
+  const mockRows = [];
+  for (let w = 1; w <= 8; w++){
+    const vals = ["L","R","W","S"].map(s => S.mockScores[`w${w}-${s}`]);
+    if (vals.some(v => v !== undefined && v !== "")){
+      const nums = vals.map(v => parseFloat(v));
+      const ov = nums.every(v => !isNaN(v)) ? overallBand(...nums).band : "—";
+      mockRows.push(`<tr><td>Week ${w}</td>${vals.map(v => `<td>${v || "—"}</td>`).join("")}<td>${ov}</td></tr>`);
+    }
+  }
+  const mockSection = mockRows.length ? `
+    <h2>Mock test tracker</h2>
+    <table><tr><th>Week</th><th>Listening</th><th>Reading</th><th>Writing</th><th>Speaking</th><th>Overall</th></tr>${mockRows.join("")}</table>`
+    : `<h2>Mock test tracker</h2><p>No mock scores recorded yet.</p>`;
+  const codeCounts = {};
+  for (const n of S.notes){ const c = (n.code || "—").toUpperCase(); codeCounts[c] = (codeCounts[c] || 0) + 1; }
+  const codeRows = Object.entries(codeCounts).sort((a,b) => b[1]-a[1])
+    .map(([c,n]) => `<tr><td>${c}</td><td>${n}</td></tr>`).join("");
+  const notesSection = S.notes.length ? `
+    <h2>Mistake notebook (${S.notes.length} entries)</h2>
+    <table><tr><th>Error code</th><th>Count</th></tr>${codeRows}</table>`
+    : `<h2>Mistake notebook</h2><p>No entries yet.</p>`;
+  const r = predictorCalc();
+  const predSection = `
+    <h2>Predicted band (Score Predictor)</h2>
+    <table><tr><th>Skill</th><th>Input</th><th>Band</th></tr>
+      <tr><td>Listening</td><td>${S.predictor.L}/40</td><td>${r.bands.Listening.toFixed(1)}</td></tr>
+      <tr><td>Reading (${S.predictor.rkind==="RA"?"Academic":"General"})</td><td>${S.predictor.R}/40</td><td>${r.bands.Reading.toFixed(1)}</td></tr>
+      <tr><td>Writing</td><td>—</td><td>${r.bands.Writing.toFixed(1)}</td></tr>
+      <tr><td>Speaking</td><td>—</td><td>${r.bands.Speaking.toFixed(1)}</td></tr>
+      <tr><td><strong>Overall (predicted)</strong></td><td></td><td><strong>${r.overall.band}</strong></td></tr>
+    </table>
+    <p>Fix first: ${r.lowest}. ${FIX_TIPS[r.lowest]}</p>`;
+  return `
+  <div class="report-sheet-inner">
+    <h1>IELTS Mastery — Progress Report</h1>
+    <p class="report-meta">Date: ${today} · Target: Band ${S.target} · Course by Zeeshan Ahmed (B.E. Civil, MSc UK)</p>
+    ${diagSection}
+    <h2>Module progress</h2>
+    <table><tr><th>Module</th><th>Lessons</th><th>Progress</th><th>Quiz best</th></tr>${modRows}</table>
+    ${mockSection}
+    ${notesSection}
+    ${predSection}
+    <p class="report-foot">Band conversions are estimates from practice-test tables (±1 mark), not official IELTS results.</p>
+  </div>`;
+}
+function openReport(){
+  const sheet = $("#reportSheet");
+  sheet.innerHTML = `
+    <div class="report-actions no-print">
+      <button class="btn" data-report-print>🖨 Print / Save as PDF</button>
+      <button class="btn ghost" data-report-close>Close report</button>
+    </div>
+    ${buildReportHTML()}`;
+  sheet.classList.add("open");
+  $("[data-report-print]", sheet).onclick = () => window.print();
+  $("[data-report-close]", sheet).onclick = () => sheet.classList.remove("open");
+  sheet.scrollIntoView && sheet.scrollIntoView({behavior:"smooth"});
+}
+
 function renderDashboard(){
   const rings = D.modules.map(m => {
     const p = moduleProgress(m);
@@ -222,6 +536,8 @@ function renderDashboard(){
   </div>
   ${continueCardHTML()}
 
+  ${diagnosticCardHTML()}
+
   <div class="grid">
     <div class="card"><h2>🎯 Target band</h2><p class="small">Pick your goal — it stays saved and shows in the top bar.</p>
       <div class="target-grid">${targets}</div></div>
@@ -239,6 +555,15 @@ function renderDashboard(){
         <div class="field"><label>Raw score /40</label><input id="rawScore" type="number" min="0" max="40" value="30"></div>
       </div>
       <div class="result-box"><div class="big" id="rawOut">—</div><div class="note">Estimated band</div></div></div>
+  </div>
+
+  <div class="grid">
+    ${predictorCardHTML()}
+    <div class="card report-dash-card">
+      <h2>🖨 Progress Report</h2>
+      <p class="small">A clean one-page summary — diagnostic result, module progress, quiz bests, mock tracker, mistake notebook and predicted band. Print it or save as PDF to share with your teacher or family.</p>
+      <button class="btn" data-report-open>Print progress report</button>
+    </div>
   </div>
 
   <div class="grid">
@@ -268,6 +593,15 @@ function renderDashboard(){
   };
   const mockBtn = $("[data-continue-mock]");
   if (mockBtn) mockBtn.onclick = () => showTab("m5");
+  // diagnostic card + predictor + report (2026-12-05)
+  const diagStart = $("[data-diag-start]");
+  if (diagStart) diagStart.onclick = () => startDiagnostic();
+  const diagRetake = $("[data-diag-retake]");
+  if (diagRetake) diagRetake.onclick = () => startDiagnostic();
+  wireDiagFocusButtons($("#page-dash"));
+  wirePredictor();
+  const reportBtn = $("[data-report-open]");
+  if (reportBtn) reportBtn.onclick = () => openReport();
   $$(".ring-card").forEach(c => c.onclick = () => showTab(c.dataset.goto));
   $$(".target-card").forEach(c => c.onclick = () => { S.target = c.dataset.target; save(); $("#targetChip").textContent = "Target: Band " + S.target; renderDashboard(); });
   $$("[data-course]").forEach(cb => cb.onchange = () => { S.courseChecks[cb.dataset.course] = cb.checked; save(); });
@@ -897,7 +1231,12 @@ function init(){
   const main = $("#app");
   main.innerHTML = `<section class="page show" id="page-dash"></section>` +
     D.modules.map(m => `<section class="page" id="page-m${safe(m.id)}"></section>`).join("") +
-    `<section class="page" id="page-risky"></section>`;
+    `<section class="page" id="page-risky"></section>` +
+    `<section class="page" id="page-diag"></section>`;
+  const sheet = document.createElement("div");
+  sheet.id = "reportSheet";
+  sheet.className = "report-sheet";
+  document.body.appendChild(sheet);
   $("#targetChip").textContent = "Target: Band " + S.target;
   applyAppTheme();
   renderNav(); renderDashboard();
