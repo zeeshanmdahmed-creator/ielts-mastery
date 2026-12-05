@@ -147,6 +147,16 @@ body[data-apptheme="calm"] .module-head{filter:saturate(.65)}
 .btn.ghost:hover{background:var(--navhover);color:var(--accent2)}
 .btn.small-btn{padding:7px 13px;font-size:12.5px;border-radius:6px}
 
+/* ---------- module structure panels (PTE-style overview tables) ---------- */
+.structure-card{margin-top:16px;border-left:6px solid var(--m-accent,#1d4ed8)}
+.struct-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.struct-head h2{border-bottom:none;margin-bottom:0;padding-bottom:0}
+.struct-toggle{flex:0 0 auto}
+.struct-body{margin-top:6px}
+.struct-body .lesson-body h3{margin-top:1.2rem}
+.struct-body .lesson-body table{margin:.6rem 0 .4rem}
+.struct-note{margin:.2rem 0 .8rem;line-height:1.55}
+
 /* ---------- target selector ---------- */
 .target-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:10px}
 .target-card{border:2px solid var(--line);border-radius:10px;padding:14px;cursor:pointer;background:var(--card2);transition:all .2s;text-align:center}
