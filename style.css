@@ -289,6 +289,65 @@ body[data-apptheme="bright"] .swatch.sel{border-color:var(--ink)}
 body[data-apptheme="bright"] .flash-front{background:linear-gradient(140deg,#ffffff,#f8fafc);color:var(--ink);border:1px solid var(--line);border-left:6px solid var(--m-accent,#1d4ed8)}
 body[data-apptheme="bright"] .flash-front .tag{color:var(--m-accent,#1d4ed8)}
 
+/* ---------- PTE-style module layout (2026-12-05) ---------- */
+.pte-band{border-radius:16px;padding:24px 24px 18px;color:#fff;background:linear-gradient(130deg,var(--m-accent,#1d4ed8),var(--m-accent2,#173a8f));box-shadow:var(--shadow);display:flex;flex-wrap:wrap;gap:16px;position:relative;overflow:hidden}
+.pte-band::after{content:"";position:absolute;right:-70px;top:-70px;width:240px;height:240px;border-radius:50%;background:rgba(255,255,255,.10);pointer-events:none}
+.pte-band-main{flex:1 1 420px;min-width:280px;position:relative;z-index:1}
+.pte-kicker{font-size:11px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;opacity:.92}
+.pte-band h1{font-size:28px;color:#fff;margin:6px 0 8px}
+.pte-summary{font-size:14px;line-height:1.6;opacity:.95;max-width:640px}
+.pte-focus{margin-top:14px;background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.18);border-radius:8px;padding:10px 14px;font-size:13px;line-height:1.55}
+.pte-band-side{flex:0 1 300px;display:flex;flex-direction:column;gap:10px;align-items:flex-end;position:relative;z-index:1}
+.pte-progress-box{display:flex;align-items:center;gap:12px;background:#fff;color:var(--ink);border-radius:10px;padding:10px 14px;box-shadow:0 6px 18px rgba(0,0,0,.18);width:100%}
+.pte-progress-box .ring{width:56px;height:56px;flex:0 0 auto}
+.pte-progress-title{font-family:var(--serif);font-weight:700;font-size:14px;color:var(--head)}
+.pte-progress-sub{font-size:11.5px;color:var(--muted);line-height:1.45}
+.pte-band .theme-picker{justify-content:flex-end}
+.pte-subnav{flex:1 1 100%;margin:6px 0 0;position:relative;z-index:1}
+.pte-subnav .sub-btn{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.30);color:#fff}
+.pte-subnav .sub-btn:hover{background:rgba(255,255,255,.26);color:#fff}
+.pte-subnav .sub-btn.active{background:#fff;color:var(--m-accent2,#173a8f);border-color:#fff}
+/* Bright theme: band keeps the PTE coloured gradient (page stays bright) */
+body[data-apptheme="bright"] .pte-band{background:linear-gradient(130deg,var(--m-accent,#1d4ed8),var(--m-accent2,#173a8f));color:#fff;border:none}
+body[data-apptheme="bright"] .pte-band h1{color:#fff}
+body[data-apptheme="bright"] .pte-summary{color:#fff;opacity:.95}
+body[data-apptheme="calm"] .pte-band{filter:saturate(.7)}
+
+.pte-card{margin-top:16px;border-left:6px solid var(--m-accent,#1d4ed8)}
+.pte-card-kicker{font-size:11px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:var(--m-accent,#1d4ed8);margin-bottom:2px}
+.pte-card-intro{font-size:13.5px;color:var(--muted);line-height:1.6;margin-bottom:12px}
+.mm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin:10px 0 6px}
+.mm-card{background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.mm-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.mm-name{font-weight:700;font-size:14.5px;line-height:1.4}
+.mm-badge{flex:0 0 auto;font-size:11px;font-weight:800;color:var(--m-accent,#1d4ed8);background:var(--navbg);border:1px solid var(--line);padding:2px 9px;border-radius:999px;white-space:nowrap}
+.mm-tag{font-size:12px;color:var(--muted);margin:3px 0 9px}
+.mm-bar{height:8px;border-radius:999px;background:var(--track);overflow:hidden;margin-bottom:9px}
+.mm-bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,var(--m-accent,#1d4ed8),var(--m-accent2,#173a8f))}
+.mm-strategy{font-size:13px;line-height:1.55;color:var(--body-text)}
+.rules-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:10px}
+.rule-card{background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.rule-num{font-size:11px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:var(--m-accent,#1d4ed8)}
+.rule-title{font-family:var(--serif);font-weight:700;font-size:15.5px;color:var(--head);margin:4px 0 6px}
+.rule-card p{font-size:13px;line-height:1.6;color:var(--body-text)}
+.glance-row{cursor:pointer}
+.glance-task{font-weight:700}
+.glance-arrow{color:var(--m-accent,#1d4ed8);font-weight:800}
+.lesson-filters{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
+.filter-pill{border:1px solid var(--line);background:var(--navbg);color:var(--ink);padding:6px 14px;border-radius:999px;font-size:12.5px;font-weight:700;cursor:pointer}
+.filter-pill:hover{background:var(--navhover);color:var(--accent2)}
+.filter-pill.active{background:linear-gradient(135deg,var(--m-accent,#1d4ed8),var(--m-accent2,#173a8f));color:#fff;border-color:transparent}
+.lesson-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}
+.pte-lesson-card{background:var(--card);border:1px solid var(--line);border-left:6px solid var(--m-accent,#1d4ed8);border-radius:8px;padding:16px 18px;cursor:pointer;transition:all .18s;display:flex;flex-direction:column;gap:6px}
+.pte-lesson-card:hover{transform:translateY(-2px);background:var(--toc-hover);box-shadow:var(--shadow)}
+.plc-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.plc-title{font-family:var(--serif);font-weight:700;font-size:16px;line-height:1.35;color:var(--head)}
+.plc-meta{font-size:11.5px;font-weight:700;color:var(--muted)}
+.plc-obj{font-size:13px;line-height:1.55;color:var(--body-text);flex:1}
+.plc-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid var(--line);padding-top:10px;margin-top:4px}
+.plc-parts{font-size:11.5px;color:var(--muted)}
+.plc-start{font-size:12.5px;font-weight:800;color:var(--m-accent,#1d4ed8);white-space:nowrap}
+
 /* ---------- responsive (book breakpoints) ---------- */
 @media(max-width:860px){
   .topbar{padding:.8rem 1rem}
@@ -296,6 +355,9 @@ body[data-apptheme="bright"] .flash-front .tag{color:var(--m-accent,#1d4ed8)}
   main{padding:1.2rem 1rem 3rem}
   .hero h1{font-size:1.55rem}
   .module-head h1{font-size:22px}
+  .pte-band{padding:18px 16px 14px}
+  .pte-band h1{font-size:22px}
+  .pte-band-side{align-items:stretch;flex:1 1 100%}
   .card h2{font-size:1.15rem}
   .timer-display{font-size:40px}
 }
