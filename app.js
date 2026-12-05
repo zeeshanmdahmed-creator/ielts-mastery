@@ -4,20 +4,29 @@ const $ = (s, el=document) => el.querySelector(s);
 const $$ = (s, el=document) => [...el.querySelectorAll(s)];
 const safe = id => String(id).replace(/\./g,"_");
 
-/* ---------- themes ---------- */
+/* ---------- themes (PTE design system, replicated 2026-12-05) ---------- */
+/* Per-module accents follow the PTE skill mapping (Stage 8 themes prompt):
+   Listening amber/orange · Reading teal/blue · Writing violet · Speaking coral/red
+   + book colours: PTE Blue #1d4ed8/#173a8f, Leaf Green #2f7d4f/#14532d,
+   Deep Navy #1e3a8a, Slate #5b6472/#1f2430. See pte-theme-analysis.md */
 const THEMES = [
-  {name:"Oxford Indigo",  a:"#4f46e5", b:"#818cf8"},
-  {name:"Forest Emerald", a:"#059669", b:"#34d399"},
-  {name:"Harbour Teal",   a:"#0d9488", b:"#2dd4bf"},
-  {name:"Ochre Amber",    a:"#d97706", b:"#fbbf24"},
-  {name:"Royal Maroon",   a:"#9f1239", b:"#fb7185"},
-  {name:"Violet Royal",   a:"#7c3aed", b:"#c084fc"},
-  {name:"Ocean Blue",     a:"#0284c7", b:"#38bdf8"},
-  {name:"Rose Pink",      a:"#db2777", b:"#f472b6"},
-  {name:"Slate Mono",     a:"#475569", b:"#94a3b8"},
-  {name:"Sunset Coral",   a:"#ea580c", b:"#fb923c"},
+  {name:"PTE Blue",        a:"#1d4ed8", b:"#173a8f"},
+  {name:"Listening Amber", a:"#d97706", b:"#f59e0b"},
+  {name:"Reading Teal",    a:"#0d9488", b:"#0284c7"},
+  {name:"Writing Violet",  a:"#7c3aed", b:"#a855f7"},
+  {name:"Speaking Coral",  a:"#dc2626", b:"#f97316"},
+  {name:"Leaf Green",      a:"#2f7d4f", b:"#14532d"},
+  {name:"Deep Navy",       a:"#1e3a8a", b:"#173a8f"},
+  {name:"Slate",           a:"#5b6472", b:"#1f2430"},
 ];
-const DEFAULT_THEMES = {"0":0,"0.5":5,"1":2,"2":6,"3":4,"4":7,"5":3};
+const DEFAULT_THEMES = {"0":0,"0.5":5,"1":1,"2":2,"3":3,"4":4,"5":6};
+/* PTE app global themes (header switcher): Vibrant / Vibrant Dark / Light / Calm */
+const APP_THEMES = [
+  {id:"vibrant",      name:"Vibrant"},
+  {id:"vibrant-dark", name:"Vibrant Dark"},
+  {id:"light",        name:"Light"},
+  {id:"calm",         name:"Calm"},
+];
 
 /* ---------- state ---------- */
 const LS = "ielts_mastery_v1";
@@ -32,6 +41,16 @@ S.habits = S.habits || {};        // "week-day-habit" -> true
 S.stages = S.stages || {};        // skill -> stage 1-4
 S.mockScores = S.mockScores || {}; // "w1-L" -> value
 S.notes = S.notes || [];          // mistake notebook entries
+S.appTheme = S.appTheme || "vibrant"; // PTE global theme (new key; old state untouched)
+if (!APP_THEMES.some(t => t.id === S.appTheme)) S.appTheme = "vibrant";
+/* migrate per-module theme indices from the old 10-theme set: keep in-range
+   choices, drop out-of-range ones so they fall back to PTE defaults */
+let _themesMigrated = false;
+Object.keys(S.themes).forEach(k => {
+  const v = S.themes[k];
+  if (!Number.isInteger(v) || v < 0 || v >= THEMES.length) { delete S.themes[k]; _themesMigrated = true; }
+});
+if (_themesMigrated) localStorage.setItem(LS, JSON.stringify(S));
 const save = () => localStorage.setItem(LS, JSON.stringify(S));
 
 const themeOf = mid => THEMES[S.themes[mid] ?? DEFAULT_THEMES[mid] ?? 0];
@@ -39,6 +58,17 @@ function applyTheme(el, mid){
   const t = themeOf(mid);
   el.style.setProperty("--m-accent", t.a);
   el.style.setProperty("--m-accent2", t.b);
+}
+/* PTE global theme switcher (header) — applies instantly, saved in localStorage */
+function applyAppTheme(){
+  document.body.dataset.apptheme = S.appTheme;
+  const sw = $("#appThemeSwitch");
+  if (!sw) return;
+  sw.innerHTML = APP_THEMES.map(t =>
+    `<button class="apptheme-btn ${t.id===S.appTheme?"active":""}" data-apptheme="${t.id}">${t.name}</button>`).join("");
+  $$(".apptheme-btn", sw).forEach(b => b.onclick = () => {
+    S.appTheme = b.dataset.apptheme; save(); applyAppTheme();
+  });
 }
 
 /* ---------- band maths ---------- */
@@ -450,6 +480,7 @@ function init(){
     D.modules.map(m => `<section class="page" id="page-m${safe(m.id)}"></section>`).join("") +
     `<section class="page" id="page-risky"></section>`;
   $("#targetChip").textContent = "Target: Band " + S.target;
+  applyAppTheme();
   renderNav(); renderDashboard();
   D.modules.forEach(renderModule);
   renderRisky();
