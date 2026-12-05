@@ -42,6 +42,8 @@ S.habits = S.habits || {};        // "week-day-habit" -> true
 S.stages = S.stages || {};        // skill -> stage 1-4
 S.mockScores = S.mockScores || {}; // "w1-L" -> value
 S.notes = S.notes || [];          // mistake notebook entries
+S.lessonChecks = S.lessonChecks || {}; // lessonId -> {idx:true} homework checklist
+S.pads = S.pads || {};            // lessonId -> practice pad text
 S.appTheme = S.appTheme || "bright"; // global theme; saved choices kept, first visit = Bright
 if (!APP_THEMES.some(t => t.id === S.appTheme)) S.appTheme = "bright";
 /* One-time theme migration (2026-12-05): owner asked for Bright as the default,
@@ -114,6 +116,7 @@ function renderNav(){
   $$(".tab-btn").forEach(b => b.onclick = () => showTab(b.dataset.tab));
 }
 function showTab(id){
+  clearLessonTimer();
   currentTab = id; renderNav();
   $$(".page").forEach(p => p.classList.toggle("show", p.id === "page-"+id));
   try{window.scrollTo({top:0, behavior:"smooth"});}catch(e){}
@@ -404,6 +407,7 @@ function lessonCardsHTML(m){
 }
 
 function renderModule(m){
+  clearLessonTimer();
   const page = $("#page-m"+safe(m.id));
   applyTheme(page, m.id);
   page.innerHTML = `
@@ -467,24 +471,186 @@ function renderModule(m){
   if (m.id==="5") wireTools();
 }
 
+/* ---------- lesson view (PTE lesson-page format, 2026-12-05) ---------- */
+let lessonTimerInt = null;
+function clearLessonTimer(){ if (lessonTimerInt) { clearInterval(lessonTimerInt); lessonTimerInt = null; } }
+function beep(){
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    const ctx = new AC(), o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.value = 880; o.connect(g); g.connect(ctx.destination);
+    g.gain.setValueAtTime(0.15, ctx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.6);
+    o.start(); o.stop(ctx.currentTime + 0.6);
+  } catch(e) {}
+}
+const SKILL_SCORES = {"0":"All four skills","0.5":"All four skills","1":"Listening","2":"Reading","3":"Writing","4":"Speaking","5":"All four skills"};
+
+function lessonViewHTML(m, l){
+  const b = l.blocks;
+  const done = !!S.done[l.id];
+  const completeLabel = done ? "✓ Completed — tap to undo" : "✓ Mark Lesson Complete";
+  const scoring = b.scoring.length ? b.scoring.join("") :
+    (m.structure && m.structure.marks ? `<p>${m.structure.marks}</p>` : `<p>${b.objective}</p>`);
+  const whatParas = b.what.length ? b.what.join("") : "";
+  const stepsHTML = b.steps.length
+    ? `<ol class="lv-steps">${b.steps.map((s,i)=>`<li><span class="lv-step-num">${String(i+1).padStart(2,"0")}</span><span>${s}</span></li>`).join("")}</ol>`
+    : "";
+  const moreHTML = b.moreTeach.length ? `<div class="lesson-body lv-more">${b.moreTeach.join("")}</div>` : "";
+  const exampleHTML = b.example.length ? `
+    <div class="card lv-card">
+      <div class="pte-card-kicker">⚖ Worked Example</div>
+      <div class="lesson-body">${b.example.map((e,i)=> i===0 && !/^</.test(e) ? `<p>${e}</p>` : e).join("")}</div>
+    </div>` : "";
+  const tablesHTML = b.tables.map(t => `
+    <div class="card lv-card">
+      <div class="pte-card-kicker">📋 Reference Table</div>
+      <div class="lesson-body">${t}</div>
+    </div>`).join("");
+  const warnHTML = b.warning ? `
+    <div class="lv-warn"><strong>⚠ Watch out:</strong> <span>${b.warning}</span></div>` : "";
+  const tipsHTML = b.tips.length ? `<ul class="lv-tips">${b.tips.map(t=>`<li>✓ ${t}</li>`).join("")}</ul>` : `<p class="small">Follow the method steps above exactly.</p>`;
+  const mistakesHTML = b.mistakes.length ? `<ul class="lv-mistakes">${b.mistakes.map(t=>`<li>${t}</li>`).join("")}</ul>` : `<p class="small">No traps flagged in this lesson — the method steps are the safety net.</p>`;
+  const checks = S.lessonChecks[l.id] || {};
+  const checklistHTML = b.checklist.map((c,i)=>`
+    <label class="lv-check-item"><input type="checkbox" data-lcheck="${l.id}:${i}" ${checks[i]?"checked":""}><span>${c}</span></label>`).join("");
+  const idx = m.lessons.findIndex(x => x.id===l.id);
+  const next = m.lessons[idx+1];
+  const wcHint = m.id==="3" ? `<div class="small">Word targets: Task 1 ≥ 150 words · Task 2 ≥ 250 words (copied question words are discounted).</div>` : "";
+  return `
+  <div class="lv">
+    <div class="lv-band">
+      <div class="lv-band-top">
+        <div class="lv-badges"><span class="lv-badge">LESSON ${l.id}</span><span class="lv-badge alt">${m.name.toUpperCase()}</span></div>
+        <button class="lv-complete-top" data-lv-done>${completeLabel}</button>
+      </div>
+      <h1>${l.title}</h1>
+      <div class="lv-meta">${m.name} · ⏱ ${b.drill.minutes} min drill · Scores ${SKILL_SCORES[m.id] || m.name}</div>
+    </div>
+
+    <div class="lv-grid2">
+      <div class="card lv-card"><h3>What This Lesson Is</h3>
+        <div class="lesson-body"><p>${b.objective}</p>${whatParas}</div></div>
+      <div class="card lv-card"><h3>Scoring — Why It Matters</h3>
+        <div class="lesson-body">${scoring}</div>
+        ${b.keyFact ? `<div class="lv-keyfact">${b.keyFact}</div>` : ""}</div>
+    </div>
+
+    <div class="card lv-card"><h3>${b.methodTitle}</h3>${stepsHTML}${moreHTML}</div>
+
+    ${warnHTML}
+    ${exampleHTML}
+    ${tablesHTML}
+
+    <div class="lv-grid2">
+      <div class="card lv-card"><h3>💡 Key Tips</h3>${tipsHTML}</div>
+      <div class="card lv-card lv-mistakes-card"><h3>⚠ Common Mistakes</h3>${mistakesHTML}</div>
+    </div>
+
+    <div class="card lv-card lv-drill">
+      <div class="pte-card-kicker">⏱ Micro-Drill · Pause &amp; Do Now</div>
+      <h3>${b.drill.title}</h3>
+      <div class="lv-drill-flex">
+        <div class="lesson-body lv-drill-text"><p>${b.drill.text}</p></div>
+        <div class="lv-timer-box">
+          <div class="small">Drill Timer</div>
+          <div class="lv-timer-display" data-lv-timer>${String(b.drill.minutes).padStart(2,"0")}:00</div>
+          <div class="lv-timer-btns">
+            <button class="btn small-btn" data-lv-timer-start>▶ Start Timer</button>
+            <button class="btn ghost small-btn" data-lv-timer-reset>Reset</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card lv-card">
+      <div class="pte-card-kicker">✍️ Practice Pad · Saved Automatically</div>
+      <h3>${m.id==="3" ? "Draft Pad — live word counter" : "Notes Pad"}</h3>
+      ${wcHint}
+      <div class="lv-pad-stats"><span>Word Count <strong data-lv-wc>0</strong></span></div>
+      <textarea class="note lv-pad" data-lv-pad placeholder="${m.id==="3" ? "Draft your answer here — watch the word count as you write…" : "Write your drill answers / notes here…"}">${(S.pads[l.id]||"").replace(/</g,"&lt;")}</textarea>
+      <h4 style="margin-top:14px">Homework Checklist</h4>
+      <div class="lv-checklist">${checklistHTML}</div>
+    </div>
+
+    <div class="lv-footer">
+      <button class="btn ghost small-btn" data-lv-back>← All ${m.name} Lessons</button>
+      <button class="btn" data-lv-done>${completeLabel}</button>
+      ${next ? `<button class="btn ghost small-btn" data-lv-next="${next.id}">Lesson ${next.id} →</button>` : `<span class="small">Last lesson in module</span>`}
+    </div>
+  </div>`;
+}
+
 function openLesson(m, lid){
+  clearLessonTimer();
   const l = m.lessons.find(x => x.id===lid);
   const view = $("#lv-"+safe(m.id));
-  view.innerHTML = `
-    <span class="back-link" id="back-${safe(m.id)}">← All lessons</span>
-    <div class="card"><h2>Lesson ${l.id} — ${l.title}</h2><div class="lesson-body">${l.html}</div>
-    <div class="complete-row">
-      <button class="btn" id="done-${safe(m.id)}">${S.done[l.id] ? "✓ Completed — tap to undo" : "Mark lesson complete"}</button>
-      <span class="small">Completing lessons fills your dashboard progress ring.</span>
-    </div></div>`;
+  if (!l.blocks) { // fallback: original plain rendering
+    view.innerHTML = `
+      <span class="back-link" id="back-${safe(m.id)}">← All lessons</span>
+      <div class="card"><h2>Lesson ${l.id} — ${l.title}</h2><div class="lesson-body">${l.html}</div>
+      <div class="complete-row">
+        <button class="btn" id="done-${safe(m.id)}">${S.done[l.id] ? "✓ Completed — tap to undo" : "Mark lesson complete"}</button>
+        <span class="small">Completing lessons fills your dashboard progress ring.</span>
+      </div></div>`;
+    view.classList.add("show");
+    $(".pte-sections", $("#page-m"+safe(m.id))).style.display = "none";
+    $("#back-"+safe(m.id)).onclick = () => { view.classList.remove("show"); $(".pte-sections", $("#page-m"+safe(m.id))).style.display = ""; };
+    $("#done-"+safe(m.id)).onclick = () => { S.done[l.id] = !S.done[l.id]; save(); renderModule(m); renderDashboard(); openLesson(m, lid); };
+    view.scrollIntoView && view.scrollIntoView({behavior:"smooth"});
+    return;
+  }
+  view.innerHTML = lessonViewHTML(m, l);
   view.classList.add("show");
   $(".pte-sections", $("#page-m"+safe(m.id))).style.display = "none";
-  $("#back-"+safe(m.id)).onclick = () => { view.classList.remove("show"); $(".pte-sections", $("#page-m"+safe(m.id))).style.display = ""; };
-  $("#done-"+safe(m.id)).onclick = () => {
+
+  const back = () => { clearLessonTimer(); view.classList.remove("show"); $(".pte-sections", $("#page-m"+safe(m.id))).style.display = ""; };
+  $("[data-lv-back]", view).onclick = back;
+  $$("[data-lv-done]", view).forEach(btn => btn.onclick = () => {
     S.done[l.id] = !S.done[l.id]; save();
     renderModule(m); renderDashboard();
     openLesson(m, lid);
+  });
+  const nextBtn = $("[data-lv-next]", view);
+  if (nextBtn) nextBtn.onclick = () => openLesson(m, nextBtn.dataset.lvNext);
+
+  // drill timer
+  const disp = $("[data-lv-timer]", view);
+  const startBtn = $("[data-lv-timer-start]", view);
+  const total = l.blocks.drill.minutes * 60;
+  let left = total, running = false;
+  const fmt = s => `${String(Math.floor(s/60)).padStart(2,"0")}:${String(s%60).padStart(2,"0")}`;
+  const paint = () => { disp.textContent = fmt(Math.max(left,0)); };
+  startBtn.onclick = () => {
+    if (running) { clearLessonTimer(); running = false; startBtn.textContent = "▶ Resume"; return; }
+    running = true; startBtn.textContent = "⏸ Pause";
+    lessonTimerInt = setInterval(() => {
+      left--; paint();
+      if (left <= 0) {
+        clearLessonTimer(); running = false; startBtn.textContent = "▶ Start Timer";
+        disp.classList.add("lv-timer-done"); beep();
+        setTimeout(() => disp.classList.remove("lv-timer-done"), 3000);
+      }
+    }, 1000);
   };
+  $("[data-lv-timer-reset]", view).onclick = () => {
+    clearLessonTimer(); running = false; left = total; paint(); startBtn.textContent = "▶ Start Timer";
+  };
+
+  // practice pad + word counter
+  const pad = $("[data-lv-pad]", view), wc = $("[data-lv-wc]", view);
+  const countWords = () => { wc.textContent = (pad.value.trim().match(/\S+/g) || []).length; };
+  pad.oninput = () => { S.pads[l.id] = pad.value; save(); countWords(); };
+  countWords();
+
+  // homework checklist
+  $$("[data-lcheck]", view).forEach(cb => cb.onchange = () => {
+    const [lid2, idx2] = cb.dataset.lcheck.split(":");
+    S.lessonChecks[lid2] = S.lessonChecks[lid2] || {};
+    S.lessonChecks[lid2][idx2] = cb.checked; save();
+  });
+
   view.scrollIntoView && view.scrollIntoView({behavior:"smooth"});
 }
 
