@@ -2,6 +2,7 @@
    IELTS Mastery — PTE design system (replicated 2026-12-05)
    Source: pte-academic-2026-mastery.html (exact palette/lines)
    + PTE app Stage 8 themes: Vibrant / Vibrant Dark / Light / Calm
+   + Bright (white/airy, default since 2026-12-05)
    See pte-theme-analysis.md
    ============================================================ */
 
@@ -50,6 +51,20 @@ body[data-apptheme="calm"]{ /* soft muted */
   --hero-a:#5b7fa6; --hero-b:#7a9e8a; --hero-c:#b08968;
   --topbar-bg:rgba(255,253,249,.94); --tab-bg:rgba(247,245,240,.94);
   --track:#ddd6c8; --shadow:0 4px 16px rgba(65,80,107,.08);
+}
+body[data-apptheme="bright"]{ /* Bright — white/airy default (2026-12-05) */
+  --bg:#ffffff; --bg2:#f8fafc; --card:#ffffff; --card2:#f8fafc;
+  --line:#e2e8f0; --ink:#1f2430; --muted:#5b6472; --body-text:#1f2430;
+  --accent:#1d4ed8; --accent2:#173a8f; --head:#173a8f;
+  --thead:#dbeafe; --thead-ink:#1e3a8a; --stripe:#f8fafc; --soft:#f4f6fb;
+  --navbg:#eef2fb; --navhover:#dbeafe; --toc-hover:#f0f6ff;
+  --code-bg:#eef1f6; --pre-bg:#f1f5f9; --pre-ink:#1f2430;
+  --hero-a:#eff6ff; --hero-b:#fdf4ff; --hero-c:#fff7ed;
+  --good:#2f7d4f; --bad:#b91c1c; --warn:#d97706;
+  --good-bg:#eef6f0; --good-border:#2f7d4f; --good-ink:#14532d;
+  --risky-bg:#fdf3e7; --risky-border:#d97706; --risky-ink:#7c2d12;
+  --topbar-bg:rgba(255,255,255,.96); --tab-bg:rgba(255,255,255,.94);
+  --track:#e2e8f0; --shadow:0 4px 18px rgba(23,58,143,.08);
 }
 
 *{box-sizing:border-box;margin:0;padding:0}
@@ -250,6 +265,19 @@ textarea.note{width:100%;min-height:90px;padding:12px;border-radius:8px;border:1
 
 /* ---------- footer (book: 1px top line, muted, centred) ---------- */
 .footer{max-width:1120px;margin:0 auto;padding:2rem 1rem;color:var(--muted);font-size:.85rem;text-align:center;border-top:1px solid var(--line)}
+
+/* ---------- Bright theme surfaces: every large surface light, accents kept ---------- */
+body[data-apptheme="bright"] .hero{color:var(--ink);border:1px solid var(--line);border-left:6px solid var(--accent)}
+body[data-apptheme="bright"] .hero h1{color:var(--head)}
+body[data-apptheme="bright"] .hero::after{background:rgba(29,78,216,.08)}
+body[data-apptheme="bright"] .fact{background:#ffffff;border:1px solid var(--line);color:var(--accent2)}
+body[data-apptheme="bright"] .module-head{color:var(--ink);background:linear-gradient(130deg,#ffffff,#f8fafc);border:1px solid var(--line);border-left:6px solid var(--m-accent,#1d4ed8)}
+body[data-apptheme="bright"] .module-head h1{color:var(--m-accent2,#173a8f)}
+body[data-apptheme="bright"] .module-head p{color:var(--body-text);opacity:1}
+body[data-apptheme="bright"] .swatch{border-color:rgba(31,36,48,.18)}
+body[data-apptheme="bright"] .swatch.sel{border-color:var(--ink)}
+body[data-apptheme="bright"] .flash-front{background:linear-gradient(140deg,#ffffff,#f8fafc);color:var(--ink);border:1px solid var(--line);border-left:6px solid var(--m-accent,#1d4ed8)}
+body[data-apptheme="bright"] .flash-front .tag{color:var(--m-accent,#1d4ed8)}
 
 /* ---------- responsive (book breakpoints) ---------- */
 @media(max-width:860px){
