@@ -44,6 +44,14 @@ S.mockScores = S.mockScores || {}; // "w1-L" -> value
 S.notes = S.notes || [];          // mistake notebook entries
 S.appTheme = S.appTheme || "bright"; // global theme; saved choices kept, first visit = Bright
 if (!APP_THEMES.some(t => t.id === S.appTheme)) S.appTheme = "bright";
+/* One-time theme migration (2026-12-05): owner asked for Bright as the default,
+   but earlier saved choices (e.g. "vibrant") kept the dark look. Force Bright
+   ONCE via a version marker; afterwards switcher choices persist normally. */
+if (!S.themeV || S.themeV < 2) {
+  S.appTheme = "bright";
+  S.themeV = 2;
+  localStorage.setItem(LS, JSON.stringify(S));
+}
 /* migrate per-module theme indices from the old 10-theme set: keep in-range
    choices, drop out-of-range ones so they fall back to PTE defaults */
 let _themesMigrated = false;
