@@ -54,17 +54,12 @@ if (!S.themeV || S.themeV < 2) {
   S.themeV = 2;
   localStorage.setItem(LS, JSON.stringify(S));
 }
-/* migrate per-module theme indices from the old 10-theme set: keep in-range
-   choices, drop out-of-range ones so they fall back to PTE defaults */
-let _themesMigrated = false;
-Object.keys(S.themes).forEach(k => {
-  const v = S.themes[k];
-  if (!Number.isInteger(v) || v < 0 || v >= THEMES.length) { delete S.themes[k]; _themesMigrated = true; }
-});
-if (_themesMigrated) localStorage.setItem(LS, JSON.stringify(S));
 const save = () => localStorage.setItem(LS, JSON.stringify(S));
 
-const themeOf = mid => THEMES[S.themes[mid] ?? DEFAULT_THEMES[mid] ?? 0];
+/* Per-module colour identity is FIXED (owner removed the swatch picker
+   2026-12-05 — the top Bright/Vibrant/... switcher is the only theme
+   control). Saved S.themes values are ignored. */
+const themeOf = mid => THEMES[DEFAULT_THEMES[mid] ?? 0];
 function applyTheme(el, mid){
   const t = themeOf(mid);
   el.style.setProperty("--m-accent", t.a);
@@ -127,6 +122,35 @@ function moduleProgress(m){
   const total = m.lessons.length;
   const done = m.lessons.filter(l => S.done[l.id]).length;
   return {done, total, pct: total ? Math.round(done/total*100) : 0};
+}
+/* ---------- orientation helpers (2026-12-05 restructure) ---------- */
+function firstIncomplete(m){ return m.lessons.find(l => !S.done[l.id]) || null; }
+function nextUp(){
+  for (const m of D.modules){ const l = firstIncomplete(m); if (l) return {m, l}; }
+  return null;
+}
+function continueCardHTML(){
+  const nx = nextUp();
+  if (!nx) return `
+  <div class="card continue-card">
+    <div class="continue-main">
+      <div class="pte-card-kicker">🎉 Course complete</div>
+      <h2>All lessons complete</h2>
+      <p class="small">Every lesson in every module is done. Keep your edge with mock tests and the mistake notebook.</p>
+    </div>
+    <button class="btn" data-continue-mock>Go to Mock Tests →</button>
+  </div>`;
+  const p = moduleProgress(nx.m);
+  const started = Object.keys(S.done).some(k => S.done[k]);
+  return `
+  <div class="card continue-card">
+    <div class="continue-main">
+      <div class="pte-card-kicker">${started ? "▶ Continue where you left off" : "▶ Start here"}</div>
+      <h2>Lesson ${nx.l.id} — ${nx.l.title}</h2>
+      <p class="small">${nx.m.name} · ${p.done}/${p.total} lessons done in this module</p>
+    </div>
+    <button class="btn" data-continue-mid="${nx.m.id}" data-continue-lid="${nx.l.id}">Continue →</button>
+  </div>`;
 }
 function ringSVG(pct, color){
   const r = 32, c = 2*Math.PI*r, off = c - (pct/100)*c;
@@ -196,6 +220,7 @@ function renderDashboard(){
       <span class="fact">Academic vs General Training</span>
     </div>
   </div>
+  ${continueCardHTML()}
 
   <div class="grid">
     <div class="card"><h2>🎯 Target band</h2><p class="small">Pick your goal — it stays saved and shows in the top bar.</p>
@@ -235,6 +260,14 @@ function renderDashboard(){
   </div>`;
 
   // wire up
+  const contBtn = $("[data-continue-mid]");
+  if (contBtn) contBtn.onclick = () => {
+    const m = D.modules.find(x => x.id === contBtn.dataset.continueMid);
+    showTab("m"+safe(m.id));
+    openLesson(m, contBtn.dataset.continueLid);
+  };
+  const mockBtn = $("[data-continue-mock]");
+  if (mockBtn) mockBtn.onclick = () => showTab("m5");
   $$(".ring-card").forEach(c => c.onclick = () => showTab(c.dataset.goto));
   $$(".target-card").forEach(c => c.onclick = () => { S.target = c.dataset.target; save(); $("#targetChip").textContent = "Target: Band " + S.target; renderDashboard(); });
   $$("[data-course]").forEach(cb => cb.onchange = () => { S.courseChecks[cb.dataset.course] = cb.checked; save(); });
@@ -266,38 +299,28 @@ const MODULE_BLURBS = {
   "5":"Mock schedule, error-log method, Mock Test Mode, Mistake Notebook and the Exam-Day Guide.",
 };
 
-/* ---------- module structure panels (PTE-style overview tables) ---------- */
-function structureHTML(m){
+/* ---------- module structure content (inside Reference accordion) ---------- */
+function structureInnerHTML(m){
   const st = m.structure;
   if (!st) return "";
   const tables = (st.tables || []).map(t => `
-    <h3>${t.title}</h3>
+    <h4>${t.title}</h4>
     <table><thead><tr>${t.headers.map(h => `<th>${h}</th>`).join("")}</tr></thead>
     <tbody>${t.rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table>
     ${t.note ? `<p class="small struct-note">${t.note}</p>` : ""}`).join("");
   const lists = (st.lists || []).map(l => `
-    <h3>${l.title}</h3>
+    <h4>${l.title}</h4>
     <ul>${l.items.map(i => `<li>${i}</li>`).join("")}</ul>`).join("");
   return `
-  <div class="card structure-card">
-    <div class="struct-head">
-      <h2>🗂️ Module Structure — exam format, question types &amp; marks</h2>
-      <button class="btn ghost small-btn struct-toggle" data-struct-toggle="${safe(m.id)}">Hide</button>
-    </div>
+    <div class="pte-card-kicker">Module Structure</div>
+    <h3>Exam format, question types &amp; marks</h3>
     <div class="struct-body" id="struct-${safe(m.id)}">
       <div class="lesson-body">
         ${st.intro ? `<p>${st.intro}</p>` : ""}
         ${tables}${lists}
         ${st.marks ? `<blockquote><strong>Marks:</strong> ${st.marks}</blockquote>` : ""}
       </div>
-    </div>
-  </div>`;
-}
-
-function themePickerHTML(mid){
-  return `<div class="theme-picker"><span class="lbl">Theme</span>` + THEMES.map((t,i) =>
-    `<button class="swatch ${(S.themes[mid] ?? DEFAULT_THEMES[mid])===i?"sel":""}" title="${t.name}" data-theme="${mid}:${i}"
-      style="background:linear-gradient(135deg,${t.a},${t.b})"></button>`).join("") + `</div>`;
+    </div>`;
 }
 
 /* ---------- PTE-style module layout (2026-12-05) ---------- */
@@ -331,7 +354,6 @@ function pteBandHTML(m){
         <div><div class="pte-progress-title">${m.name} Progress</div>
         <div class="pte-progress-sub">${p.done} / ${p.total} lessons · ${m.flashcards.length} cards · ${m.quiz.length} quiz · ${tools} tools</div></div>
       </div>
-      ${themePickerHTML(m.id)}
     </div>
     <div class="subnav pte-subnav">
       <button class="sub-btn active" data-sub="lessons">📖 Lessons (${String(m.lessons.length).padStart(2,"0")})</button>
@@ -341,6 +363,28 @@ function pteBandHTML(m){
       ${m.id==="4" ? '<button class="sub-btn" data-sub="timer">⏱️ Speaking Timer</button>' : ""}
       ${m.id==="5" ? '<button class="sub-btn" data-sub="tools">🛠️ Score Tracker & Notebook</button>' : ""}
     </div>
+  </div>`;
+}
+
+/* ---------- "Start here" strip: 3 quick facts + next lesson ---------- */
+function startHereHTML(m){
+  const p = moduleProgress(m);
+  const next = firstIncomplete(m);
+  const facts = m.pte.kicker.split("·").map(s => s.trim()).filter(Boolean);
+  const fallback = [`${m.lessons.length} lessons`, `${m.flashcards.length} flashcards`, `${m.quiz.length} quiz questions`];
+  while (facts.length < 3) facts.push(fallback[facts.length]);
+  const factChips = facts.slice(0,3).map(f => `<span class="sh-fact">${f}</span>`).join("");
+  const nextBlock = next
+    ? `<button class="btn" data-next-lesson="${next.id}">▶ Next lesson: ${next.id} — ${next.title}</button>`
+    : `<span class="done-badge">✓ All lessons complete</span> <button class="btn" data-goto-quiz>Take the module quiz →</button>`;
+  return `
+  <div class="card start-here">
+    <div class="sh-main">
+      <div class="pte-card-kicker">🚀 Start here</div>
+      <div class="sh-facts">${factChips}</div>
+      <div class="small">${p.done}/${p.total} lessons done · ${m.flashcards.length} flashcards · ${m.quiz.length} quiz questions</div>
+    </div>
+    <div class="sh-action">${nextBlock}</div>
   </div>`;
 }
 
@@ -376,7 +420,7 @@ function goldenRulesHTML(m){
   </div>`;
 }
 
-function glanceHTML(m){
+function glanceInnerHTML(m){
   const rows = m.pte.glance.rows.map(r => {
     const [label, cls] = PRIO_BADGE[r.prio] || PRIO_BADGE.med;
     return `<tr class="glance-row" data-glance-lesson="${r.lesson}" title="Open Lesson ${r.lesson}">
@@ -384,14 +428,27 @@ function glanceHTML(m){
       <td><span class="badge ${cls}">${label}</span></td><td>${r.note}</td></tr>`;
   }).join("");
   return `
-  <div class="card pte-card">
     <div class="pte-card-kicker">Quick Reference</div>
-    <h2>All Tasks at a Glance</h2>
+    <h3>All Tasks at a Glance</h3>
     <p class="pte-card-intro">Select any row to open its lesson.</p>
     <div class="lesson-body"><table>
       <thead><tr>${m.pte.glance.headers.map(h=>`<th>${h}</th>`).join("")}</tr></thead>
       <tbody>${rows}</tbody>
-    </table></div>
+    </table></div>`;
+}
+
+/* ---------- Reference accordion: glance + structure, tucked away ---------- */
+function referenceHTML(m){
+  return `
+  <div class="card ref-card">
+    <button class="ref-head" data-ref-toggle="${safe(m.id)}" aria-expanded="false">
+      <span class="ref-title">📚 Reference — structure, marks &amp; tables</span>
+      <span class="ref-chev" aria-hidden="true">▸</span>
+    </button>
+    <div class="ref-body" id="ref-${safe(m.id)}" style="display:none">
+      <div class="ref-block">${glanceInnerHTML(m)}</div>
+      <div class="ref-block">${structureInnerHTML(m)}</div>
+    </div>
   </div>`;
 }
 
@@ -414,10 +471,9 @@ function renderModule(m){
     ${pteBandHTML(m)}
     <div class="subpage show" data-page="lessons">
       <div class="pte-sections">
+        ${startHereHTML(m)}
         ${marksMapHTML(m)}
         ${goldenRulesHTML(m)}
-        ${glanceHTML(m)}
-        ${structureHTML(m)}
         <h2 class="section-title">${m.name} Lessons (${m.lessons.length})</h2>
         <p class="section-sub">Select any lesson card to open its full method, practice task and homework.</p>
         <div class="lesson-filters">
@@ -426,6 +482,7 @@ function renderModule(m){
           <button class="filter-pill" data-filter="done">Done</button>
         </div>
         <div class="lesson-grid">${lessonCardsHTML(m)}</div>
+        ${referenceHTML(m)}
       </div>
       <div class="lesson-view" id="lv-${safe(m.id)}"></div>
     </div>
@@ -435,19 +492,23 @@ function renderModule(m){
     ${m.id==="4" ? `<div class="subpage" data-page="timer">${timerHTML()}</div>` : ""}
     ${m.id==="5" ? `<div class="subpage" data-page="tools">${toolsHTML()}</div>` : ""}
   `;
-  // theme picker
-  $$(".swatch", page).forEach(sw => sw.onclick = () => {
-    const [mid, idx] = sw.dataset.theme.split(":");
-    S.themes[mid] = parseInt(idx, 10); save();
-    renderModule(m); renderDashboard();
-  });
-  // structure panel toggle
-  const stBtn = $("[data-struct-toggle]", page);
-  if (stBtn) stBtn.onclick = () => {
-    const body = $("#struct-"+safe(m.id), page);
-    const hidden = body.style.display === "none";
-    body.style.display = hidden ? "" : "none";
-    stBtn.textContent = hidden ? "Hide" : "Show";
+  // "Start here" next-lesson button → open first incomplete lesson
+  const nextBtn = $("[data-next-lesson]", page);
+  if (nextBtn) nextBtn.onclick = () => openLesson(m, nextBtn.dataset.nextLesson);
+  // module complete → jump to quiz subpage
+  const quizBtn = $("[data-goto-quiz]", page);
+  if (quizBtn) quizBtn.onclick = () => {
+    $$(".sub-btn", page).forEach(x => x.classList.toggle("active", x.dataset.sub === "quiz"));
+    $$(".subpage", page).forEach(pg => pg.classList.toggle("show", pg.dataset.page === "quiz"));
+  };
+  // Reference accordion toggle (closed by default)
+  const refBtn = $("[data-ref-toggle]", page);
+  if (refBtn) refBtn.onclick = () => {
+    const body = $("#ref-"+safe(m.id), page);
+    const opening = body.style.display === "none";
+    body.style.display = opening ? "" : "none";
+    refBtn.setAttribute("aria-expanded", opening ? "true" : "false");
+    refBtn.querySelector(".ref-chev").textContent = opening ? "▾" : "▸";
   };
   // subnav
   $$(".sub-btn", page).forEach(b => b.onclick = () => {
@@ -497,19 +558,27 @@ function lessonViewHTML(m, l){
   const stepsHTML = b.steps.length
     ? `<ol class="lv-steps">${b.steps.map((s,i)=>`<li><span class="lv-step-num">${String(i+1).padStart(2,"0")}</span><span>${s}</span></li>`).join("")}</ol>`
     : "";
-  const moreHTML = b.moreTeach.length ? `<div class="lesson-body lv-more">${b.moreTeach.join("")}</div>` : "";
+  const moreHTML = b.moreTeach.length
+    ? `<details class="lv-details"><summary>📖 Full explanation</summary><div class="lesson-body lv-more">${b.moreTeach.join("")}</div></details>`
+    : "";
+  const warnHTML = b.warning ? `
+    <div class="lv-warn"><strong>⚠ Watch out:</strong> <span>${b.warning}</span></div>` : "";
   const exampleHTML = b.example.length ? `
     <div class="card lv-card">
       <div class="pte-card-kicker">⚖ Worked Example</div>
       <div class="lesson-body">${b.example.map((e,i)=> i===0 && !/^</.test(e) ? `<p>${e}</p>` : e).join("")}</div>
     </div>` : "";
-  const tablesHTML = b.tables.map(t => `
+  let tablesHTML = "";
+  if (b.tables.length === 1) {
+    tablesHTML = `
     <div class="card lv-card">
       <div class="pte-card-kicker">📋 Reference Table</div>
-      <div class="lesson-body">${t}</div>
-    </div>`).join("");
-  const warnHTML = b.warning ? `
-    <div class="lv-warn"><strong>⚠ Watch out:</strong> <span>${b.warning}</span></div>` : "";
+      <div class="lesson-body">${b.tables[0]}</div>
+    </div>`;
+  } else if (b.tables.length > 1) {
+    tablesHTML = `<details class="lv-details lv-tables-details"><summary>📋 Reference tables (${b.tables.length})</summary>${
+      b.tables.map(t => `<div class="card lv-card"><div class="lesson-body">${t}</div></div>`).join("")}</details>`;
+  }
   const tipsHTML = b.tips.length ? `<ul class="lv-tips">${b.tips.map(t=>`<li>✓ ${t}</li>`).join("")}</ul>` : `<p class="small">Follow the method steps above exactly.</p>`;
   const mistakesHTML = b.mistakes.length ? `<ul class="lv-mistakes">${b.mistakes.map(t=>`<li>${t}</li>`).join("")}</ul>` : `<p class="small">No traps flagged in this lesson — the method steps are the safety net.</p>`;
   const checks = S.lessonChecks[l.id] || {};
@@ -518,36 +587,31 @@ function lessonViewHTML(m, l){
   const idx = m.lessons.findIndex(x => x.id===l.id);
   const next = m.lessons[idx+1];
   const wcHint = m.id==="3" ? `<div class="small">Word targets: Task 1 ≥ 150 words · Task 2 ≥ 250 words (copied question words are discounted).</div>` : "";
-  return `
-  <div class="lv">
-    <div class="lv-band">
-      <div class="lv-band-top">
-        <div class="lv-badges"><span class="lv-badge">LESSON ${l.id}</span><span class="lv-badge alt">${m.name.toUpperCase()}</span></div>
-        <button class="lv-complete-top" data-lv-done>${completeLabel}</button>
-      </div>
-      <h1>${l.title}</h1>
-      <div class="lv-meta">${m.name} · ⏱ ${b.drill.minutes} min drill · Scores ${SKILL_SCORES[m.id] || m.name}</div>
-    </div>
 
+  /* ---- assemble numbered sections (only those with content) ---- */
+  const sections = [];
+  sections.push({key:"what", label:"What & Why", html: `
     <div class="lv-grid2">
       <div class="card lv-card"><h3>What This Lesson Is</h3>
         <div class="lesson-body"><p>${b.objective}</p>${whatParas}</div></div>
       <div class="card lv-card"><h3>Scoring — Why It Matters</h3>
         <div class="lesson-body">${scoring}</div>
         ${b.keyFact ? `<div class="lv-keyfact">${b.keyFact}</div>` : ""}</div>
-    </div>
-
+    </div>`});
+  if (stepsHTML || moreHTML || warnHTML) {
+    sections.push({key:"method", label:"Method", html: `
     <div class="card lv-card"><h3>${b.methodTitle}</h3>${stepsHTML}${moreHTML}</div>
-
-    ${warnHTML}
-    ${exampleHTML}
-    ${tablesHTML}
-
+    ${warnHTML}`});
+  }
+  if (exampleHTML || tablesHTML) {
+    sections.push({key:"examples", label:"Examples", html: exampleHTML + tablesHTML});
+  }
+  sections.push({key:"tips", label:"Tips & Mistakes", html: `
     <div class="lv-grid2">
       <div class="card lv-card"><h3>💡 Key Tips</h3>${tipsHTML}</div>
       <div class="card lv-card lv-mistakes-card"><h3>⚠ Common Mistakes</h3>${mistakesHTML}</div>
-    </div>
-
+    </div>`});
+  sections.push({key:"drill", label:"Drill", html: `
     <div class="card lv-card lv-drill">
       <div class="pte-card-kicker">⏱ Micro-Drill · Pause &amp; Do Now</div>
       <h3>${b.drill.title}</h3>
@@ -562,8 +626,8 @@ function lessonViewHTML(m, l){
           </div>
         </div>
       </div>
-    </div>
-
+    </div>`});
+  sections.push({key:"turn", label:"Your Turn", html: `
     <div class="card lv-card">
       <div class="pte-card-kicker">✍️ Practice Pad · Saved Automatically</div>
       <h3>${m.id==="3" ? "Draft Pad — live word counter" : "Notes Pad"}</h3>
@@ -572,7 +636,32 @@ function lessonViewHTML(m, l){
       <textarea class="note lv-pad" data-lv-pad placeholder="${m.id==="3" ? "Draft your answer here — watch the word count as you write…" : "Write your drill answers / notes here…"}">${(S.pads[l.id]||"").replace(/</g,"&lt;")}</textarea>
       <h4 style="margin-top:14px">Homework Checklist</h4>
       <div class="lv-checklist">${checklistHTML}</div>
+    </div>`});
+
+  const tocHTML = `
+    <div class="card lv-toc">
+      <div class="pte-card-kicker">In this lesson</div>
+      <div class="lv-toc-links">${sections.map((s,i)=>`<button class="lv-toc-link" data-lv-toc="${s.key}">${i+1} · ${s.label}</button>`).join("")}</div>
+    </div>`;
+  const bodyHTML = sections.map((s,i)=>`
+    <section class="lv-sec" id="lv-${safe(l.id)}-${s.key}">
+      <h2 class="lv-sec-title"><span class="lv-sec-num">${i+1}</span> ${s.label}</h2>
+      ${s.html}
+    </section>`).join("");
+
+  return `
+  <div class="lv">
+    <div class="lv-band">
+      <div class="lv-band-top">
+        <div class="lv-badges"><span class="lv-badge">LESSON ${l.id}</span><span class="lv-badge alt">${m.name.toUpperCase()}</span></div>
+        <button class="lv-complete-top" data-lv-done>${completeLabel}</button>
+      </div>
+      <h1>${l.title}</h1>
+      <div class="lv-meta">${m.name} · ⏱ ${b.drill.minutes} min drill · Scores ${SKILL_SCORES[m.id] || m.name}</div>
     </div>
+
+    ${tocHTML}
+    ${bodyHTML}
 
     <div class="lv-footer">
       <button class="btn ghost small-btn" data-lv-back>← All ${m.name} Lessons</button>
@@ -614,6 +703,12 @@ function openLesson(m, lid){
   });
   const nextBtn = $("[data-lv-next]", view);
   if (nextBtn) nextBtn.onclick = () => openLesson(m, nextBtn.dataset.lvNext);
+
+  // "In this lesson" TOC → jump to section
+  $$("[data-lv-toc]", view).forEach(btn => btn.onclick = () => {
+    const sec = $("#lv-"+safe(l.id)+"-"+btn.dataset.lvToc, view);
+    if (sec && sec.scrollIntoView) sec.scrollIntoView({behavior:"smooth"});
+  });
 
   // drill timer
   const disp = $("[data-lv-timer]", view);
