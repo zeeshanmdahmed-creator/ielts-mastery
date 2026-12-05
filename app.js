@@ -20,8 +20,9 @@ const THEMES = [
   {name:"Slate",           a:"#5b6472", b:"#1f2430"},
 ];
 const DEFAULT_THEMES = {"0":0,"0.5":5,"1":1,"2":2,"3":3,"4":4,"5":6};
-/* PTE app global themes (header switcher): Vibrant / Vibrant Dark / Light / Calm */
+/* App global themes (header switcher): Bright (default) / Vibrant / Vibrant Dark / Light / Calm */
 const APP_THEMES = [
+  {id:"bright",       name:"Bright"},
   {id:"vibrant",      name:"Vibrant"},
   {id:"vibrant-dark", name:"Vibrant Dark"},
   {id:"light",        name:"Light"},
@@ -41,8 +42,8 @@ S.habits = S.habits || {};        // "week-day-habit" -> true
 S.stages = S.stages || {};        // skill -> stage 1-4
 S.mockScores = S.mockScores || {}; // "w1-L" -> value
 S.notes = S.notes || [];          // mistake notebook entries
-S.appTheme = S.appTheme || "vibrant"; // PTE global theme (new key; old state untouched)
-if (!APP_THEMES.some(t => t.id === S.appTheme)) S.appTheme = "vibrant";
+S.appTheme = S.appTheme || "bright"; // global theme; saved choices kept, first visit = Bright
+if (!APP_THEMES.some(t => t.id === S.appTheme)) S.appTheme = "bright";
 /* migrate per-module theme indices from the old 10-theme set: keep in-range
    choices, drop out-of-range ones so they fall back to PTE defaults */
 let _themesMigrated = false;
