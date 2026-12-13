@@ -510,3 +510,27 @@ body[data-apptheme="calm"] .pte-band{filter:saturate(.7)}
   .report-sheet-inner th{background:#eeeeee;color:#000000}
   .report-sheet-inner table,.report-sheet-inner h2{break-inside:avoid}
 }
+
+/* ---------- original Reading mocks (2026-12-13) ---------- */
+.rm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;margin-top:16px}
+.rm-card{background:var(--card);border:1px solid var(--line);border-left:6px solid var(--m-accent,#0d9488);border-radius:12px;padding:22px;box-shadow:var(--shadow)}
+.rm-card h3{color:var(--head);margin:6px 0 10px}
+.rm-passage-list{margin:10px 0 14px 18px;color:var(--body-text);font-size:14px;line-height:1.6}
+.rm-intro{margin-top:14px}
+.rm-head{margin-top:22px}
+.rm-timer-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px}
+.rm-timer{font-family:var(--serif,serif);font-size:30px;font-weight:800;color:var(--head);min-width:92px}
+.rm-passage-block{display:grid;grid-template-columns:minmax(320px,1fr) minmax(320px,1fr);gap:18px;align-items:start;margin-top:18px}
+.rm-passage{position:sticky;top:14px;max-height:calc(100vh - 28px);overflow:auto}
+.rm-passage p{font-size:15px;line-height:1.75;color:var(--body-text);margin-bottom:14px}
+.rm-questions{min-width:0}
+.rm-group{margin-bottom:8px}
+.rm-group h4{color:var(--head);margin:16px 0 6px;font-size:16px}
+.rm-instruction{font-style:italic}
+.rm-options-box{background:var(--card2);border:1.5px dashed var(--line);border-radius:10px;padding:14px 18px;margin:10px 0;font-size:14.5px;line-height:1.7;color:var(--ink)}
+.rm-q{margin-top:12px;padding:18px}
+.rm-input{width:100%;box-sizing:border-box;padding:12px 14px;border:1.5px solid var(--line);border-radius:10px;background:var(--card2);color:var(--ink);font-size:15px}
+.rm-input:focus{outline:2px solid var(--m-accent,#0d9488);outline-offset:1px}
+.rm-input.rm-right{border-color:var(--good-border);background:var(--good-bg)}
+.rm-input.rm-wrong-input{border-color:var(--bad);background:rgba(185,28,28,.08)}
+@media (max-width:900px){.rm-passage-block{grid-template-columns:1fr}.rm-passage{position:static;max-height:none}}
