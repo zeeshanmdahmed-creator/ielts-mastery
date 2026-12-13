@@ -534,3 +534,5 @@ body[data-apptheme="calm"] .pte-band{filter:saturate(.7)}
 .rm-input.rm-right{border-color:var(--good-border);background:var(--good-bg)}
 .rm-input.rm-wrong-input{border-color:var(--bad);background:rgba(185,28,28,.08)}
 @media (max-width:900px){.rm-passage-block{grid-template-columns:1fr}.rm-passage{position:static;max-height:none}}
+.rm-summary{margin:8px 0 0;line-height:1.75}
+.rm-group table.data td,.rm-group table.data th{text-align:left;white-space:normal}
