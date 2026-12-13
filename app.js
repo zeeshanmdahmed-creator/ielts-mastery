@@ -1251,7 +1251,7 @@ function readingMocksHTML(){
       <div class="pte-card-kicker">📚 Original ScoreCraft material</div>
       <h2>Reading Mock Tests — written for IELTS Mastery</h2>
       <p class="small">${escHTML(D.readingMocksNote || "Original passages and questions with full answer keys and explanations.")}</p>
-      <p class="small">Passages are training-length (a little shorter than a real Academic test), but question types, timing and marking follow the real exam: True/False/Not Given, Yes/No/Not Given, matching headings/information/features, multiple choice and completion. Answer every question — there is no penalty for guessing — then submit for your score, band estimate and an explanation for every answer.</p>
+      <p class="small">Question types, timing and marking follow the real exam: True/False/Not Given, Yes/No/Not Given, matching headings/information/features, multiple choice, summary/table completion and short answers. Answer every question — there is no penalty for guessing — then submit for your score, band estimate and an explanation for every answer.</p>
     </div>
     <div class="rm-grid">${cards}</div>
     <div class="rm-work"></div>`;
@@ -1270,18 +1270,23 @@ function renderReadingMock(page, work, mk){
   let submitted = false;
   const groupHTML = (p, g) => {
     const shared = g.options || null;
+    const optPrefix = (o, oi) => (shared || /^[A-D]\.\s/.test(o) || /^[A-Z]$/.test(o) || /^[ivx]+$/.test(o) || oi > 3) ? "" : "ABCD"[oi] + ") ";
     const qs = g.questions.map(q => {
       const opts = q.options || shared;
       const body = opts
-        ? opts.map((o,oi) => `<button class="opt rm-opt" data-rm-q="${q.n}" data-rm-o="${oi}">${shared && !q.options ? "" : "ABCD"[oi] + ") "}${escHTML(o)}</button>`).join("")
+        ? opts.map((o,oi) => `<button class="opt rm-opt" data-rm-q="${q.n}" data-rm-o="${oi}">${optPrefix(o,oi)}${escHTML(o)}</button>`).join("")
         : `<input class="rm-input" data-rm-text="${q.n}" type="text" autocomplete="off" placeholder="Type your answer (watch the word limit)">`;
       return `<div class="quiz-q rm-q" data-rm-wrap="${q.n}">
         <div class="qtext">${q.n}. ${escHTML(q.prompt)}</div>${body}
         <div class="why" data-rm-why="${q.n}"></div></div>`;
     }).join("");
+    const refBox = g.referenceItems ? `<div class="rm-options-box"><strong>${escHTML(g.referenceBoxTitle || "")}</strong>${g.referenceItems.map(it => `<div>${escHTML(it.key)}. ${escHTML(it.label)}</div>`).join("")}</div>` : "";
+    const summary = g.summaryText ? `<div class="rm-options-box"><strong>${escHTML(g.summaryTitle || "")}</strong><p class="rm-summary">${escHTML(g.summaryText)}</p></div>` : "";
+    const table = g.tableRows ? `<div class="rm-options-box"><strong>${escHTML(g.tableTitle || "")}</strong><table class="data rm-table"><thead><tr>${(g.tableHeaders || []).map(h => `<th>${escHTML(h)}</th>`).join("")}</tr></thead><tbody>${g.tableRows.map(r => `<tr>${r.map(c => `<td>${escHTML(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : "";
     return `<div class="rm-group"><h4>${escHTML(g.type)}</h4>
       <p class="small rm-instruction">${escHTML(g.instruction)}</p>
       ${shared ? `<div class="rm-options-box">${shared.map(o => `<div>${escHTML(o)}</div>`).join("")}</div>` : ""}
+      ${refBox}${summary}${table}
       ${qs}</div>`;
   };
   work.innerHTML = `
@@ -1300,7 +1305,7 @@ function renderReadingMock(page, work, mk){
     ${mk.passages.map(p => `
     <div class="rm-passage-block">
       <div class="card rm-passage">
-        <div class="pte-card-kicker">${escHTML(p.subtitle||"")}</div>
+        <div class="pte-card-kicker">${escHTML([p.label,p.subtitle].filter(Boolean).join(" · "))}</div>
         <h3>${escHTML(p.title)}</h3>
         ${p.paragraphs.map(par => `<p><strong>${escHTML(par.label)}</strong>&nbsp;&nbsp;${escHTML(par.text)}</p>`).join("")}
       </div>
