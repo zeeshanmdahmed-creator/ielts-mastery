@@ -46,6 +46,7 @@ S.lessonChecks = S.lessonChecks || {}; // lessonId -> {idx:true} homework checkl
 S.pads = S.pads || {};            // lessonId -> practice pad text
 S.diagnostic = S.diagnostic || null; // {date, scores:{mid:correct}, total:5, weakest:mid} — 5-min diagnostic
 S.predictor = S.predictor || {L:30, R:30, rkind:"RA", W:6.5, S:7.0}; // score predictor inputs
+S.readingMocks = S.readingMocks || {}; // mockId -> {score,total,band,date} best original Reading mock result
 S.appTheme = S.appTheme || "bright"; // global theme; saved choices kept, first visit = Bright
 if (!APP_THEMES.some(t => t.id === S.appTheme)) S.appTheme = "bright";
 /* One-time theme migration (2026-12-05): owner asked for Bright as the default,
@@ -115,6 +116,7 @@ function renderNav(){
 function showTab(id){
   clearLessonTimer();
   clearDiagTimer();
+  clearReadingTimers();
   currentTab = id; renderNav();
   $$(".page").forEach(p => p.classList.toggle("show", p.id === "page-"+id));
   try{window.scrollTo({top:0, behavior:"smooth"});}catch(e){}
@@ -673,7 +675,7 @@ const PRIO_BADGE = {top:["Top","badge-critical"], high:["High","badge-high"], me
 
 function pteBandHTML(m){
   const p = moduleProgress(m);
-  const tools = m.tasks.length + (m.id==="4"||m.id==="5" ? 1 : 0);
+  const tools = m.tasks.length + (m.id==="4" ? 1 : 0) + ((m.id==="2"||m.id==="5") ? (D.readingMocks||[]).length : 0);
   return `
   <div class="pte-band">
     <div class="pte-band-main">
@@ -694,6 +696,7 @@ function pteBandHTML(m){
       <button class="sub-btn" data-sub="tasks">✍️ Practice Tasks (${m.tasks.length})</button>
       <button class="sub-btn" data-sub="cards">🃏 Flashcards (${m.flashcards.length})</button>
       <button class="sub-btn" data-sub="quiz">❓ Module Quiz (${m.quiz.length})</button>
+      ${(m.id==="2"||m.id==="5") ? `<button class="sub-btn" data-sub="readingmocks">📚 Reading Mocks (${(D.readingMocks||[]).length})</button>` : ""}
       ${m.id==="4" ? '<button class="sub-btn" data-sub="timer">⏱️ Speaking Timer</button>' : ""}
       ${m.id==="5" ? '<button class="sub-btn" data-sub="tools">🛠️ Score Tracker & Notebook</button>' : ""}
     </div>
@@ -823,6 +826,7 @@ function renderModule(m){
     <div class="subpage" data-page="cards">${flashcardsHTML(m)}</div>
     <div class="subpage" data-page="quiz">${quizHTML(m)}</div>
     <div class="subpage" data-page="tasks">${m.tasks.map(t=>`<div class="task-card"><h3>${t.title}</h3><div class="lesson-body">${t.html}</div></div>`).join("") || '<p class="small">Practice tasks for this module live inside the lessons.</p>'}</div>
+    ${(m.id==="2"||m.id==="5") ? `<div class="subpage" data-page="readingmocks">${readingMocksHTML()}</div>` : ""}
     ${m.id==="4" ? `<div class="subpage" data-page="timer">${timerHTML()}</div>` : ""}
     ${m.id==="5" ? `<div class="subpage" data-page="tools">${toolsHTML()}</div>` : ""}
   `;
@@ -862,6 +866,7 @@ function renderModule(m){
     });
   });
   wireFlashcards(m); wireQuiz(m);
+  if (m.id==="2" || m.id==="5") wireReadingMocks(page);
   if (m.id==="4") wireTimer();
   if (m.id==="5") wireTools();
 }
@@ -1217,6 +1222,170 @@ function wireTools(){
     save(); renderModule(D.modules.find(m=>m.id==="5"));
   };
   $$("[data-delnote]").forEach(b => b.onclick = () => { S.notes.splice(parseInt(b.dataset.delnote,10),1); save(); renderModule(D.modules.find(m=>m.id==="5")); });
+}
+
+
+/* ---------- original Reading mocks (ScoreCraft, 2026-12-13) ---------- */
+/* All passages/questions in D.readingMocks are original material written for
+   IELTS Mastery — not taken from any published IELTS test. */
+let readingTimers = [];
+function clearReadingTimers(){ readingTimers.forEach(t => clearInterval(t)); readingTimers = []; }
+const escHTML = s => String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+const normAns = s => String(s||"").toLowerCase().replace(/[₹.,'’"]/g,"").replace(/\s+/g," ").trim();
+function readingMocksHTML(){
+  const mocks = D.readingMocks || [];
+  if (!mocks.length) return '<p class="small">No reading mocks yet.</p>';
+  const cards = mocks.map(mk => {
+    const qs = mk.passages.reduce((n,p) => n + p.groups.reduce((k,g) => k + g.questions.length, 0), 0);
+    const best = S.readingMocks[mk.id];
+    return `<div class="rm-card">
+      <div class="pte-card-kicker">${escHTML(mk.kind)} · ${mk.passages.length} ${mk.kind==="Academic" ? "passages" : "sections"} · ${qs} questions · ${mk.minutes} minutes</div>
+      <h3>${escHTML(mk.title)}</h3>
+      <p class="small">${escHTML(mk.intro)}</p>
+      <ul class="rm-passage-list">${mk.passages.map(p => `<li>${escHTML(p.title)}</li>`).join("")}</ul>
+      ${best ? `<p class="small"><strong>Best so far: ${best.score}/${best.total} · Band ${best.band}</strong> (${escHTML(best.date||"")})</p>` : ""}
+      <button class="btn" data-rm-start="${mk.id}">Start this mock →</button>
+    </div>`;
+  }).join("");
+  return `<div class="card rm-intro">
+      <div class="pte-card-kicker">📚 Original ScoreCraft material</div>
+      <h2>Reading Mock Tests — written for IELTS Mastery</h2>
+      <p class="small">${escHTML(D.readingMocksNote || "Original passages and questions with full answer keys and explanations.")}</p>
+      <p class="small">Passages are training-length (a little shorter than a real Academic test), but question types, timing and marking follow the real exam: True/False/Not Given, Yes/No/Not Given, matching headings/information/features, multiple choice and completion. Answer every question — there is no penalty for guessing — then submit for your score, band estimate and an explanation for every answer.</p>
+    </div>
+    <div class="rm-grid">${cards}</div>
+    <div class="rm-work"></div>`;
+}
+function wireReadingMocks(page){
+  const work = $(".rm-work", page);
+  if (!work) return;
+  $$("[data-rm-start]", page).forEach(b => b.onclick = () => {
+    const mk = (D.readingMocks||[]).find(x => x.id === b.dataset.rmStart);
+    if (mk) renderReadingMock(page, work, mk);
+  });
+}
+function renderReadingMock(page, work, mk){
+  clearReadingTimers();
+  const picks = {};   // question n -> chosen option index (choice) 
+  let submitted = false;
+  const groupHTML = (p, g) => {
+    const shared = g.options || null;
+    const qs = g.questions.map(q => {
+      const opts = q.options || shared;
+      const body = opts
+        ? opts.map((o,oi) => `<button class="opt rm-opt" data-rm-q="${q.n}" data-rm-o="${oi}">${shared && !q.options ? "" : "ABCD"[oi] + ") "}${escHTML(o)}</button>`).join("")
+        : `<input class="rm-input" data-rm-text="${q.n}" type="text" autocomplete="off" placeholder="Type your answer (watch the word limit)">`;
+      return `<div class="quiz-q rm-q" data-rm-wrap="${q.n}">
+        <div class="qtext">${q.n}. ${escHTML(q.prompt)}</div>${body}
+        <div class="why" data-rm-why="${q.n}"></div></div>`;
+    }).join("");
+    return `<div class="rm-group"><h4>${escHTML(g.type)}</h4>
+      <p class="small rm-instruction">${escHTML(g.instruction)}</p>
+      ${shared ? `<div class="rm-options-box">${shared.map(o => `<div>${escHTML(o)}</div>`).join("")}</div>` : ""}
+      ${qs}</div>`;
+  };
+  work.innerHTML = `
+    <div class="card rm-head">
+      <div class="pte-card-kicker">${escHTML(mk.kind)} Reading · ${mk.minutes} minutes · 40 questions</div>
+      <h2>${escHTML(mk.title)}</h2>
+      <p class="small">${escHTML(mk.intro)}</p>
+      <div class="rm-timer-row">
+        <span class="rm-timer" data-rm-timer>${mk.minutes}:00</span>
+        <button class="btn small-btn" data-rm-timer-start>▶ Start ${mk.minutes}-minute timer</button>
+        <button class="btn ghost small-btn" data-rm-timer-reset>Reset timer</button>
+        <span class="small" data-rm-progress>0 / 40 answered</span>
+      </div>
+      <div class="score-banner" data-rm-result></div>
+    </div>
+    ${mk.passages.map(p => `
+    <div class="rm-passage-block">
+      <div class="card rm-passage">
+        <div class="pte-card-kicker">${escHTML(p.subtitle||"")}</div>
+        <h3>${escHTML(p.title)}</h3>
+        ${p.paragraphs.map(par => `<p><strong>${escHTML(par.label)}</strong>&nbsp;&nbsp;${escHTML(par.text)}</p>`).join("")}
+      </div>
+      <div class="rm-questions">${p.groups.map(g => groupHTML(p,g)).join("")}</div>
+    </div>`).join("")}
+    <div style="text-align:center;margin:22px 0">
+      <button class="btn" data-rm-submit>Submit mock &amp; see answers</button>
+      <button class="btn ghost" data-rm-restart>Restart this mock</button>
+      <div class="score-banner" data-rm-result2></div>
+    </div>`;
+  const allQs = [];
+  mk.passages.forEach(p => p.groups.forEach(g => g.questions.forEach(q => allQs.push({p,g,q}))));
+  const answeredCount = () => allQs.filter(({q}) =>
+    picks[q.n] !== undefined || (($(`[data-rm-text="${q.n}"]`, work)||{}).value||"").trim()).length;
+  const paintProgress = () => { $("[data-rm-progress]", work).textContent = `${answeredCount()} / ${allQs.length} answered`; };
+  $$(".rm-opt", work).forEach(b => b.onclick = () => {
+    if (submitted) return;
+    picks[b.dataset.rmQ] = parseInt(b.dataset.rmO, 10);
+    $$(`.rm-opt[data-rm-q="${b.dataset.rmQ}"]`, work).forEach(x => x.classList.toggle("sel", x===b));
+    paintProgress();
+  });
+  $$(".rm-input", work).forEach(inp => inp.oninput = paintProgress);
+  // timer
+  const disp = $("[data-rm-timer]", work), startBtn = $("[data-rm-timer-start]", work);
+  let left = mk.minutes*60, running = false, timer = null;
+  const fmt = s => `${String(Math.floor(s/60)).padStart(2,"0")}:${String(s%60).padStart(2,"0")}`;
+  const paint = () => { disp.textContent = fmt(Math.max(left,0)); };
+  const stopTimer = () => { if (timer) clearInterval(timer); timer = null; running = false; };
+  startBtn.onclick = () => {
+    if (running) { stopTimer(); startBtn.textContent = "▶ Resume timer"; return; }
+    running = true; startBtn.textContent = "⏸ Pause timer";
+    timer = setInterval(() => {
+      left--; paint();
+      if (left <= 0) { stopTimer(); startBtn.textContent = "⏰ Time up"; beep(); submit(); }
+    }, 1000);
+    readingTimers.push(timer);
+  };
+  $("[data-rm-timer-reset]", work).onclick = () => { stopTimer(); left = mk.minutes*60; paint(); startBtn.textContent = `▶ Start ${mk.minutes}-minute timer`; };
+  function submit(){
+    if (submitted) return;
+    submitted = true; stopTimer();
+    let score = 0; const perPassage = {};
+    allQs.forEach(({p,g,q}) => {
+      const opts = q.options || g.options;
+      let correct = false, given = "";
+      if (opts) {
+        correct = picks[q.n] === q.answer;
+        given = picks[q.n] !== undefined ? opts[picks[q.n]] : "(no answer)";
+        $$(`.rm-opt[data-rm-q="${q.n}"]`, work).forEach((x,oi) => {
+          x.classList.remove("sel");
+          if (oi === q.answer) x.classList.add("correct");
+          else if (picks[q.n] === oi) x.classList.add("wrong");
+        });
+      } else {
+        const inp = $(`[data-rm-text="${q.n}"]`, work);
+        given = inp.value.trim() || "(no answer)";
+        const accepted = (q.accept && q.accept.length ? q.accept : [q.answer]).map(normAns);
+        correct = accepted.includes(normAns(inp.value));
+        inp.disabled = true;
+        inp.classList.add(correct ? "rm-right" : "rm-wrong-input");
+      }
+      if (correct) score++;
+      perPassage[p.title] = perPassage[p.title] || {got:0,total:0};
+      perPassage[p.title].total++; if (correct) perPassage[p.title].got++;
+      const answerText = opts ? opts[q.answer] : q.answer;
+      const why = $(`[data-rm-why="${q.n}"]`, work);
+      why.innerHTML = `${correct ? "✓ Correct" : "✗ Not quite"} — <strong>Answer: ${escHTML(answerText)}</strong>${correct ? "" : ` · You answered: ${escHTML(given)}`}<br>💡 ${escHTML(q.why)}`;
+      why.classList.add("show");
+    });
+    const band = rawToBand(mk.bandKind, score);
+    const breakdown = Object.entries(perPassage).map(([t,v]) => `${escHTML(t)}: ${v.got}/${v.total}`).join(" · ");
+    const msg = `Score: ${score}/${allQs.length} · Estimated ${escHTML(mk.kind)} Reading Band ${band}<br><span class="small">${breakdown}. Log every miss in your Mistake Notebook, then re-do — don't just re-read.</span>`;
+    $("[data-rm-result]", work).innerHTML = msg;
+    $("[data-rm-result2]", work).innerHTML = msg;
+    const prev = S.readingMocks[mk.id];
+    if (!prev || score > prev.score) {
+      S.readingMocks[mk.id] = {score, total: allQs.length, band, date: new Date().toLocaleDateString("en-IN")};
+      save();
+    }
+    $("[data-rm-result]", work).scrollIntoView && $("[data-rm-result]", work).scrollIntoView({behavior:"smooth"});
+  }
+  $("[data-rm-submit]", work).onclick = submit;
+  $("[data-rm-restart]", work).onclick = () => renderReadingMock(page, work, mk);
+  paint(); paintProgress();
+  work.scrollIntoView && work.scrollIntoView({behavior:"smooth"});
 }
 
 /* ---------- risky tab ---------- */
