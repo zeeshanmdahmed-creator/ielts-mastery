@@ -809,6 +809,7 @@ function renderModule(m){
     <div class="subpage show" data-page="lessons">
       <div class="pte-sections">
         ${startHereHTML(m)}
+        ${m.id==="1" ? `<div class="listening-cta"><div style="flex:1;min-width:240px"><h2>🎧 Original Listening Test 1 — Full Exam Audio</h2><p>4 parts · 40 questions · ~27-minute exam-style audio, written by ScoreCraft so answers can't be copied from Google. Play once, answer as you listen, get your band estimate instantly.</p></div><a class="btn" href="listening.html">Start Listening Test →</a></div>` : ""}
         ${marksMapHTML(m)}
         ${goldenRulesHTML(m)}
         <h2 class="section-title">${m.name} Lessons (${m.lessons.length})</h2>
