@@ -809,7 +809,7 @@ function renderModule(m){
     <div class="subpage show" data-page="lessons">
       <div class="pte-sections">
         ${startHereHTML(m)}
-        ${m.id==="1" ? `<div class="listening-cta"><div style="flex:1;min-width:240px"><h2>🎧 Original Listening Test 1 — Full Exam Audio</h2><p>4 parts · 40 questions · ~27-minute exam-style audio, written by ScoreCraft so answers can't be copied from Google. Play once, answer as you listen, get your band estimate instantly.</p></div><a class="btn" href="listening.html">Start Listening Test →</a></div>` : ""}
+        ${m.id==="1" ? listeningHubHTML() : ""}
         ${marksMapHTML(m)}
         ${goldenRulesHTML(m)}
         <h2 class="section-title">${m.name} Lessons (${m.lessons.length})</h2>
@@ -1399,6 +1399,46 @@ function renderRisky(){
   $("#page-risky").innerHTML = `
     <div class="risky-banner"><strong>⚠️ Teacher's judgement section.</strong> Everything on this page is a risky or penalised technique — memorised templates, copied phrases and shortcuts that examiners are trained to spot. Read it to recognise and avoid them, or use at your own judgement as a teacher. These never appear inside the lessons.</div>
     <div class="card"><div class="lesson-body">${D.riskyHtml}</div></div>`;
+}
+
+
+/* ---------- Listening tests embedded in-page (no separate page) ---------- */
+function listeningHubHTML(){
+  const cards = Array.from({length:20},(_,i)=>`<button type="button" class="lt-card" onclick="loadListeningTest(${i+1})"><b>Test ${i+1}</b><span>4 parts · 40 questions · ~26 min</span></button>`).join("");
+  return `<div class="listening-cta" style="display:block"><h2>🎧 Original Listening Tests 1–20 — Full Exam Audio</h2><p>Each test: 4 parts · 40 questions · ~26-minute exam-style audio, written by ScoreCraft so answers can't be copied from Google. Pick a test — it opens right here on this page. Play once, answer as you listen, get your band estimate instantly.</p><div class="lt-grid">${cards}</div><div id="listeningEmbed"></div></div>`;
+}
+function scopeListeningCSS(css){
+  return css.replace(/([^{}]+)\{/g,(m,sel)=>{
+    const scoped = sel.split(",").map(x=>{
+      x=x.trim(); if(!x) return x;
+      if(x==="*") return "#listeningEmbed *";
+      if(x==="body") return "#listeningEmbed";
+      return "#listeningEmbed "+x;
+    }).join(",");
+    return scoped+"{";
+  });
+}
+async function loadListeningTest(n){
+  const box=document.getElementById("listeningEmbed");
+  if(!box) return;
+  box.innerHTML=`<p style="color:#fff;font-family:system-ui">Loading Test ${n}…</p>`;
+  try{
+    const res=await fetch(`listening-test${n}.html`,{cache:"no-cache"});
+    if(!res.ok) throw new Error(res.status);
+    const doc=new DOMParser().parseFromString(await res.text(),"text/html");
+    const css=[...doc.querySelectorAll("style")].map(el=>el.textContent).join("\n");
+    const scripts=[...doc.querySelectorAll("script")].map(el=>el.textContent);
+    doc.querySelectorAll("script,style").forEach(el=>el.remove());
+    box.innerHTML=`<style>${scopeListeningCSS(css)}</style><button type="button" class="lt-back" onclick="document.getElementById('listeningEmbed').innerHTML=''">← Close Test ${n} / pick another</button>`+doc.body.innerHTML;
+    scripts.forEach(code=>{
+      const sc=document.createElement("script");
+      sc.textContent=`(function(){${code}\n;window.submitTest=submitTest;})();`;
+      document.body.appendChild(sc); sc.remove();
+    });
+    box.scrollIntoView({behavior:"smooth"});
+  }catch(e){
+    box.innerHTML=`<p style="color:#fff;font-family:system-ui">Could not load Test ${n} — check your connection and tap the test again.</p>`;
+  }
 }
 
 /* ---------- init ---------- */
