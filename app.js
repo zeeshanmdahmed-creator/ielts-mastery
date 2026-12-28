@@ -1418,7 +1418,7 @@ function scopeListeningCSS(css){
     return scoped+"{";
   });
 }
-async function loadListeningTest(n){
+window.loadListeningTest = async function(n){
   const box=document.getElementById("listeningEmbed");
   if(!box) return;
   box.innerHTML=`<p style="color:#fff;font-family:system-ui">Loading Test ${n}…</p>`;
