@@ -576,3 +576,12 @@ input:focus,select:focus,textarea:focus{outline:2px solid rgba(201,162,39,.65);o
 .listening-cta h2{color:#fff;border:none;margin:0 0 6px;padding:0}
 .listening-cta p{color:#e6edf7;margin:0}
 .listening-cta .btn{background:linear-gradient(135deg,#e7c65a,#b8860b);color:#0b1f3a;text-decoration:none;display:inline-block}
+
+.lt-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:16px}
+.lt-card{background:rgba(255,255,255,.08);border:1px solid rgba(243,214,124,.5);border-radius:14px;padding:14px;color:#fff;text-align:left;cursor:pointer;font-family:system-ui}
+.lt-card b{display:block;font-size:18px;color:#f3d67c}
+.lt-card span{font-size:12px;color:#e6edf7}
+.lt-card:hover{background:rgba(255,255,255,.16)}
+.lt-back{margin:16px 0 0;background:linear-gradient(135deg,#e7c65a,#b8860b);color:#0b1f3a;border:none;border-radius:999px;padding:10px 18px;font-weight:800;cursor:pointer}
+#listeningEmbed{margin-top:8px;border-radius:18px;overflow:hidden}
+#listeningEmbed:empty{margin:0}
