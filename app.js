@@ -114,6 +114,7 @@ function renderNav(){
   $$(".tab-btn").forEach(b => b.onclick = () => showTab(b.dataset.tab));
 }
 function showTab(id){
+  if (window.ScoreCraftListeningAutosave) ScoreCraftListeningAutosave.pauseAndSave();
   clearLessonTimer();
   clearDiagTimer();
   clearReadingTimers();
@@ -851,6 +852,7 @@ function renderModule(m){
   };
   // subnav
   $$(".sub-btn", page).forEach(b => b.onclick = () => {
+    if (window.ScoreCraftListeningAutosave) ScoreCraftListeningAutosave.pauseAndSave();
     $$(".sub-btn", page).forEach(x => x.classList.toggle("active", x===b));
     $$(".subpage", page).forEach(p => p.classList.toggle("show", p.dataset.page===b.dataset.sub));
   });
@@ -1404,7 +1406,17 @@ function renderRisky(){
 
 /* ---------- Listening tests embedded in-page (no separate page) ---------- */
 function listeningHubHTML(){
-  const cards = Array.from({length:20},(_,i)=>`<button type="button" class="lt-card" onclick="loadListeningTest(${i+1})"><b>Test ${i+1}</b><span>4 parts · 40 questions · ~26 min</span></button>`).join("");
+  const cards = Array.from({length:20},(_,i)=>{
+    const n=i+1;
+    let meta="4 parts · 40 questions · ~26 min";
+    if (window.ScoreCraftListeningAutosave) {
+      const sm=ScoreCraftListeningAutosave.summary(n);
+      if (sm.best) meta+=` · Best ${sm.best.score}/${sm.best.total}`;
+      else if (sm.answered) meta+=` · ${sm.answered}/40 saved`;
+      if (sm.audioTime>1 && !sm.submitted) meta+=` · resume ${String(Math.floor(sm.audioTime/60)).padStart(2,"0")}:${String(Math.floor(sm.audioTime%60)).padStart(2,"0")}`;
+    }
+    return `<button type="button" class="lt-card" data-lt-card="${n}" onclick="loadListeningTest(${n})"><b>Test ${n}</b><span data-lt-meta="${n}">${meta}</span></button>`;
+  }).join("");
   return `<div class="listening-cta" style="display:block"><h2>🎧 Original Listening Tests 1–20 — Full Exam Audio</h2><p>Each test: 4 parts · 40 questions · ~26-minute exam-style audio, written by ScoreCraft so answers can't be copied from Google. Pick a test — it opens right here on this page. Play once, answer as you listen, get your band estimate instantly.</p><div class="lt-grid">${cards}</div><div id="listeningEmbed"></div></div>`;
 }
 function scopeListeningCSS(css){
@@ -1418,7 +1430,14 @@ function scopeListeningCSS(css){
     return scoped+"{";
   });
 }
-window.loadListeningTest = async function(n){
+window.closeListeningTest = function(){
+  if (window.ScoreCraftListeningAutosave) ScoreCraftListeningAutosave.closeCurrent();
+  const box=document.getElementById("listeningEmbed");
+  if(box) box.innerHTML="";
+};
+window.loadListeningTest = async function(n, opts){
+  opts = opts || {};
+  if (window.ScoreCraftListeningAutosave) ScoreCraftListeningAutosave.pauseAndSave();
   const box=document.getElementById("listeningEmbed");
   if(!box) return;
   box.innerHTML=`<p style="color:#fff;font-family:system-ui">Loading Test ${n}…</p>`;
@@ -1427,15 +1446,16 @@ window.loadListeningTest = async function(n){
     if(!res.ok) throw new Error(res.status);
     const doc=new DOMParser().parseFromString(await res.text(),"text/html");
     const css=[...doc.querySelectorAll("style")].map(el=>el.textContent).join("\n");
-    const scripts=[...doc.querySelectorAll("script")].map(el=>el.textContent);
+    const scripts=[...doc.querySelectorAll("script:not([src])")].map(el=>el.textContent).filter(c=>c.trim());
     doc.querySelectorAll("script,style").forEach(el=>el.remove());
-    box.innerHTML=`<style>${scopeListeningCSS(css)}</style><button type="button" class="lt-back" onclick="document.getElementById('listeningEmbed').innerHTML=''">← Close Test ${n} / pick another</button>`+doc.body.innerHTML;
+    box.innerHTML=`<style>${scopeListeningCSS(css)}</style><button type="button" class="lt-back" onclick="closeListeningTest()">← Close Test ${n} / pick another</button>`+doc.body.innerHTML;
     scripts.forEach(code=>{
       const sc=document.createElement("script");
-      sc.textContent=`(function(){${code}\n;window.submitTest=submitTest;})();`;
+      sc.textContent=`(function(){${code}\n;if(typeof submitTest==="function")window.submitTest=submitTest;})();`;
       document.body.appendChild(sc); sc.remove();
     });
-    box.scrollIntoView({behavior:"smooth"});
+    if (window.ScoreCraftListeningAutosave) ScoreCraftListeningAutosave.attach(box, n, {embedded:true});
+    if (!opts.noScroll) box.scrollIntoView({behavior:"smooth"});
   }catch(e){
     box.innerHTML=`<p style="color:#fff;font-family:system-ui">Could not load Test ${n} — check your connection and tap the test again.</p>`;
   }
@@ -1457,6 +1477,12 @@ function init(){
   renderNav(); renderDashboard();
   D.modules.forEach(renderModule);
   renderRisky();
-  showTab("dash");
+  const openTest = window.ScoreCraftListeningAutosave ? ScoreCraftListeningAutosave.getOpen() : null;
+  if (openTest) {
+    showTab("m1");
+    loadListeningTest(openTest, {noScroll:true});
+  } else {
+    showTab("dash");
+  }
 }
 init();
