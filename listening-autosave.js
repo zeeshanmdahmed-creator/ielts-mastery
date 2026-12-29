@@ -22,6 +22,8 @@
     s.audioTime = +s.audioTime || 0;
     s.best = s.best || null; // {score,total,band,at}
     s.submitted = !!s.submitted;
+    s.maxTime = +s.maxTime || s.audioTime || 0;
+    s.endedOnce = !!s.endedOnce;
     return s;
   }
   function store(n, s) {
@@ -119,7 +121,7 @@
         "border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700;cursor:pointer;font-family:system-ui,sans-serif";
       again.onclick = function () {
         if (!window.confirm("Clear saved answers for Test " + n + "? Your best score stays saved.")) return;
-        state.answers = {}; state.audioTime = 0; state.submitted = false;
+        state.answers = {}; state.audioTime = 0; state.maxTime = 0; state.endedOnce = false; state.submitted = false; session.allowSeek = true;
         root.querySelectorAll(".ans").forEach(function (i) { i.value = ""; });
         root.querySelectorAll('input[type="radio"]').forEach(function (r) { r.checked = false; });
         root.querySelectorAll(".q").forEach(function (q) { q.classList.remove("right", "wrong"); });
@@ -176,20 +178,44 @@
     /* --- autosave audio position --- */
     if (audio) {
       var restorePos = function () {
+        session.allowSeek = true;
         if (state.audioTime > 1 && (!isFinite(audio.duration) || state.audioTime < audio.duration - 0.5)) {
           try { audio.currentTime = state.audioTime; } catch (e) {}
         }
         var timer = root.querySelector("#timer");
         if (timer) timer.textContent = fmt(audio.currentTime || state.audioTime);
+        setTimeout(function(){ session.allowSeek = false; }, 300);
       };
       if (audio.readyState >= 1) restorePos();
       else on(audio, "loadedmetadata", restorePos);
       on(audio, "timeupdate", function () {
+        if (isFinite(audio.currentTime) && audio.currentTime > state.maxTime) state.maxTime = audio.currentTime;
         var now = Date.now();
         if (now - session.lastSave > 1000) { session.lastSave = now; session.save(); }
       });
       ["pause", "seeked", "ended"].forEach(function (ev) {
         on(audio, ev, function () { session.save(); renderStatus(); updateCard(); });
+      });
+      /* Play-once (exam rule): no rewind / skip / replay until submitted.
+         Pause + resume and autosave-restore still work; after submitting,
+         replay is allowed for review. "Start again" resets it. */
+      on(audio, "seeking", function () {
+        if (session.allowSeek || state.submitted) return;
+        if (Math.abs(audio.currentTime - state.maxTime) > 2) {
+          session.allowSeek = true;
+          try { audio.currentTime = state.maxTime; } catch (e) {}
+          setTimeout(function(){ session.allowSeek = false; }, 300);
+        }
+      });
+      on(audio, "ended", function () { state.endedOnce = true; session.save(); });
+      on(audio, "play", function () {
+        if (state.endedOnce && !state.submitted) {
+          audio.pause();
+          session.allowSeek = true;
+          try { if (isFinite(audio.duration)) audio.currentTime = audio.duration; } catch (e) {}
+          setTimeout(function(){ session.allowSeek = false; }, 300);
+          renderStatus("🎧 Play-once: audio finished — submit to review, or Start again for a fresh attempt");
+        }
       });
     }
 
