@@ -1415,9 +1415,9 @@ function listeningHubHTML(){
       else if (sm.answered) meta+=` · ${sm.answered}/40 saved`;
       if (sm.audioTime>1 && !sm.submitted) meta+=` · resume ${String(Math.floor(sm.audioTime/60)).padStart(2,"0")}:${String(Math.floor(sm.audioTime%60)).padStart(2,"0")}`;
     }
-    return `<button type="button" class="lt-card" data-lt-card="${n}" onclick="loadListeningTest(${n})"><b>Test ${n}</b><span data-lt-meta="${n}">${meta}</span></button>`;
+    return `<a class="lt-card" style="text-decoration:none;display:block" href="?test=${n}" data-lt-card="${n}" onclick="event.preventDefault();loadListeningTest(${n})"><b>Test ${n}</b><span data-lt-meta="${n}">${meta}</span></a>`;
   }).join("");
-  return `<div class="listening-cta" style="display:block"><h2>🎧 Original Listening Tests 1–20 — Full Exam Audio</h2><p>Each test: 4 parts · 40 questions · ~26-minute exam-style audio, written by ScoreCraft so answers can't be copied from Google. Pick a test — it opens right here on this page. Play once, answer as you listen, get your band estimate instantly.</p><div class="lt-grid">${cards}</div><div id="listeningEmbed"></div></div>`;
+  return `<div class="listening-cta" style="display:block"><h2>🎧 Original Listening Tests 1–20 — Full Exam Audio</h2><p>Each test: 4 parts · 40 questions · ~26-minute exam-style audio, written by ScoreCraft so answers can't be copied from Google. Pick a test — it opens right here on this page. Play once, answer as you listen, get your band estimate instantly. Share a test with a ?test=N link, e.g. ?test=1.</p><p style="margin-top:10px">Free assessment &amp; fees: ask on WhatsApp.</p><p><a href="https://wa.me/917013801606?text=Hi%20ScoreCraft%20Academy%2C%20I%20want%20to%20ask%20about%20fees%20and%20access." target="_blank" rel="noopener" style="display:inline-block;background:#25d366;color:#fff;font-family:system-ui,sans-serif;font-weight:800;text-decoration:none;border-radius:999px;padding:10px 18px;margin:6px 6px 0 0">💬 WhatsApp Zeeshan — ask fees</a><a href="https://wa.me/919398821802?text=Hi%20ScoreCraft%20Academy%2C%20I%20want%20to%20ask%20about%20fees%20and%20access." target="_blank" rel="noopener" style="display:inline-block;background:#128c4a;color:#fff;font-family:system-ui,sans-serif;font-weight:800;text-decoration:none;border-radius:999px;padding:10px 18px;margin:6px 0 0">💬 WhatsApp Akil — ask fees</a></p><div class="lt-grid">${cards}</div><div id="listeningEmbed"></div></div>`;
 }
 function scopeListeningCSS(css){
   return css.replace(/([^{}]+)\{/g,(m,sel)=>{
@@ -1432,11 +1432,14 @@ function scopeListeningCSS(css){
 }
 window.closeListeningTest = function(){
   if (window.ScoreCraftListeningAutosave) ScoreCraftListeningAutosave.closeCurrent();
+  try{const u=new URL(location.href);u.searchParams.delete("test");history.replaceState(null,"",u);}catch(e){}
   const box=document.getElementById("listeningEmbed");
   if(box) box.innerHTML="";
 };
 window.loadListeningTest = async function(n, opts){
   opts = opts || {};
+  n = parseInt(n,10); if(!(n>=1 && n<=20)) return;
+  try{const u=new URL(location.href);u.searchParams.set("test",n);history.replaceState(null,"",u);}catch(e){}
   if (window.ScoreCraftListeningAutosave) ScoreCraftListeningAutosave.pauseAndSave();
   const box=document.getElementById("listeningEmbed");
   if(!box) return;
@@ -1477,7 +1480,9 @@ function init(){
   renderNav(); renderDashboard();
   D.modules.forEach(renderModule);
   renderRisky();
-  const openTest = window.ScoreCraftListeningAutosave ? ScoreCraftListeningAutosave.getOpen() : null;
+  const deepTest = parseInt(new URLSearchParams(location.search).get("test"),10);
+  const openTest = (deepTest>=1 && deepTest<=20) ? deepTest
+    : (window.ScoreCraftListeningAutosave ? ScoreCraftListeningAutosave.getOpen() : null);
   if (openTest) {
     showTab("m1");
     loadListeningTest(openTest, {noScroll:true});
